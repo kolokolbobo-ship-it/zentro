@@ -265,6 +265,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
       controller: _playback,
       fullscreen: _fullscreen,
       title: video.title,
+      zettiSoundEnabled: ref.watch(settingsControllerProvider.select((s) => s.zettiSound)),
       onToggleFullscreen: () => unawaited(_toggleFullscreen()),
       onRetry: () => unawaited(_playback.retry()),
     );

@@ -75,6 +75,8 @@ class AppStrings {
     required this.autoplayHint,
     required this.resume,
     required this.resumeHint,
+    required this.zettiSounds,
+    required this.zettiSoundsHint,
     required this.replaceKey,
     required this.removeKey,
     required this.keyStored,
@@ -166,6 +168,8 @@ class AppStrings {
   final String autoplayHint;
   final String resume;
   final String resumeHint;
+  final String zettiSounds;
+  final String zettiSoundsHint;
   final String replaceKey;
   final String removeKey;
   final String keyStored;
@@ -258,6 +262,8 @@ const AppStrings stringsEn = AppStrings(
   autoplayHint: 'Start playing as soon as a video opens.',
   resume: 'Resume where you stopped',
   resumeHint: 'Use saved positions from history.',
+  zettiSounds: 'Zetti sounds',
+  zettiSoundsHint: 'Play Zetti\'s music and effects while a video loads.',
   replaceKey: 'Replace key',
   removeKey: 'Remove key',
   keyStored: 'The key is stored in the platform secure store.',
@@ -351,6 +357,8 @@ const AppStrings stringsRu = AppStrings(
   autoplayHint: 'Начинать воспроизведение, как только видео откроется.',
   resume: 'Продолжать с места остановки',
   resumeHint: 'Использовать сохранённые позиции из истории.',
+  zettiSounds: 'Звуки Зетти',
+  zettiSoundsHint: 'Музыка и эффекты Зетти во время загрузки видео.',
   replaceKey: 'Заменить ключ',
   removeKey: 'Удалить ключ',
   keyStored: 'Ключ хранится в защищённом хранилище платформы.',

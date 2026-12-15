@@ -138,6 +138,7 @@ class SettingsController extends StateNotifier<AppSettings> {
   Future<bool> setPersonalization(bool value) => update(state.copyWith(personalization: value));
   Future<bool> setBackgroundPlayback(bool value) =>
       update(state.copyWith(backgroundPlayback: value));
+  Future<bool> setZettiSound(bool value) => update(state.copyWith(zettiSound: value));
   Future<bool> resetRecommendationProfile() =>
       update(state.copyWith(recommendationResetAtMs: DateTime.now().millisecondsSinceEpoch));
 }

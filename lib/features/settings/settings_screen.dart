@@ -351,6 +351,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                           ),
                         ],
+                        Divider(height: ZSpace.lg, color: c.border),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.zettiSound,
+                          onChanged: (bool value) => _apply(
+                            () => ref.read(settingsControllerProvider.notifier).setZettiSound(value),
+                          ),
+                          title: Text(context.strings.zettiSounds),
+                          subtitle: Text(context.strings.zettiSoundsHint),
+                        ),
                       ],
                     ),
                     _SettingsSection(

@@ -15,6 +15,7 @@ class AppSettings {
     this.resumePlayback = true,
     this.personalization = true,
     this.backgroundPlayback = true,
+    this.zettiSound = true,
     this.recommendationResetAtMs = 0,
   });
 
@@ -33,6 +34,9 @@ class AppSettings {
   /// screen off / app backgrounded. Ignored on desktop.
   final bool backgroundPlayback;
 
+  /// Zetti mascot music and sound effects while a video loads.
+  final bool zettiSound;
+
   /// Epoch ms of the last recommendation-profile reset. Signals older than
   /// this are ignored by the recommendation engine.
   final int recommendationResetAtMs;
@@ -46,6 +50,7 @@ class AppSettings {
     bool? resumePlayback,
     bool? personalization,
     bool? backgroundPlayback,
+    bool? zettiSound,
     int? recommendationResetAtMs,
   }) {
     return AppSettings(
@@ -57,6 +62,7 @@ class AppSettings {
       resumePlayback: resumePlayback ?? this.resumePlayback,
       personalization: personalization ?? this.personalization,
       backgroundPlayback: backgroundPlayback ?? this.backgroundPlayback,
+      zettiSound: zettiSound ?? this.zettiSound,
       recommendationResetAtMs: recommendationResetAtMs ?? this.recommendationResetAtMs,
     );
   }

@@ -9,6 +9,7 @@ import 'package:screen_brightness/screen_brightness.dart';
 import '../../core/constants.dart';
 import '../../core/formatters.dart';
 import '../../design/tokens.dart';
+import '../features/video/zetti_loading_overlay.dart';
 import '../playback/playback_models.dart';
 import '../playback/player_controller.dart';
 
@@ -25,6 +26,8 @@ class PlayerView extends StatefulWidget {
     required this.onRetry,
     this.pip = false,
     this.title,
+    this.showZetti = true,
+    this.zettiSoundEnabled = true,
   });
 
   final PlaybackController controller;
@@ -33,6 +36,11 @@ class PlayerView extends StatefulWidget {
   final VoidCallback onRetry;
   final bool pip;
   final String? title;
+
+  /// Show the Zetti loading mascot while a new video loads (main player only;
+  /// PiP and the mini player never show it).
+  final bool showZetti;
+  final bool zettiSoundEnabled;
 
   @override
   State<PlayerView> createState() => _PlayerViewState();
@@ -319,6 +327,13 @@ class _PlayerViewState extends State<PlayerView> {
                 ),
               ),
               _buildStandardOverlay(snapshot, compact: compact),
+              if (widget.showZetti)
+                Positioned.fill(
+                  child: ZettiLoadingOverlay(
+                    snapshot: snapshot,
+                    soundEnabled: widget.zettiSoundEnabled,
+                  ),
+                ),
             ],
           ),
         );
@@ -345,7 +360,7 @@ class _PlayerViewState extends State<PlayerView> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        if (snapshot.isLoading)
+        if (snapshot.isLoading && !widget.showZetti)
           const Center(
             child: SizedBox.square(
               dimension: 38,

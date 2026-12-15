@@ -18,6 +18,7 @@ class SettingsRepository {
   static const String resumeKey = 'player.resume';
   static const String personalizationKey = 'privacy.personalization';
   static const String backgroundPlaybackKey = 'player.background';
+  static const String zettiSoundKey = 'player.zetti_sound';
   static const String recommendationResetKey = 'recommendations.reset_at';
 
   Future<AppSettings> load() async {
@@ -31,6 +32,7 @@ class SettingsRepository {
       resumePlayback: values[resumeKey] != 'false',
       personalization: values[personalizationKey] != 'false',
       backgroundPlayback: values[backgroundPlaybackKey] != 'false',
+      zettiSound: values[zettiSoundKey] != 'false',
       recommendationResetAtMs: int.tryParse(values[recommendationResetKey] ?? '') ?? 0,
     );
   }
@@ -44,6 +46,7 @@ class SettingsRepository {
     await _dao.set(resumeKey, '${settings.resumePlayback}');
     await _dao.set(personalizationKey, '${settings.personalization}');
     await _dao.set(backgroundPlaybackKey, '${settings.backgroundPlayback}');
+    await _dao.set(zettiSoundKey, '${settings.zettiSound}');
     await _dao.set(recommendationResetKey, '${settings.recommendationResetAtMs}');
   }
 
