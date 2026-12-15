@@ -7,12 +7,10 @@ import '../youtube/models.dart';
 /// setting here so no feature can accidentally record viewing activity.
 class LibraryRepository {
   LibraryRepository({
-    required LibraryDao library,
-    required VideoDao videos,
-    required Future<AppSettings> Function() settings,
-  }) : _library = library,
-       _videos = videos,
-       _settings = settings;
+    required this._library,
+    required this._videos,
+    required this._settings,
+  });
 
   final LibraryDao _library;
   final VideoDao _videos;

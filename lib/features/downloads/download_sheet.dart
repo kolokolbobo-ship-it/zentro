@@ -169,6 +169,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                           ? null
                           : () async {
                               final NavigatorState nav = Navigator.of(context);
+                              final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
                               await ref.read(downloadManagerProvider).enqueue(
                                 video: widget.video,
                                 quality: q,
@@ -176,11 +177,9 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                               );
                               if (!mounted) return;
                               nav.pop();
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Download started — see Library › Downloaded')),
-                                );
-                              }
+                              messenger.showSnackBar(
+                                const SnackBar(content: Text('Download started — see Library › Downloaded')),
+                              );
                             },
                     );
                   },

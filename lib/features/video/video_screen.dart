@@ -249,6 +249,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
       final Video? value = next.valueOrNull;
       if (value == null) return;
       activeAudioHandler?.updateMetadata(value);
+      _playback.markMetadataReceived();
       if (!_recordedStart) {
         _recordedStart = true;
         unawaited(_library.recordWatchStart(value, position: _playback.snapshot.position));

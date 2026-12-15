@@ -22,11 +22,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Range restarts the file cleanly instead of corrupting it.
 class DownloadManager extends ChangeNotifier {
   DownloadManager({
-    required SourceManager sourceManager,
-    required DownloadDao dao,
+    required this._sourceManager,
+    required this._dao,
     this.onChanged,
-  })  : _sourceManager = sourceManager,
-        _dao = dao;
+  });
 
   /// Called (throttled with notifications) when download state changes, so
   /// Riverpod providers can refresh derived lists.

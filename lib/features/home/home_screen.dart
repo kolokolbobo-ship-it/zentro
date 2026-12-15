@@ -125,7 +125,12 @@ class HomeScreen extends ConsumerWidget {
                       ),
                     ),
                     SizedBox(
-                      height: 196,
+                      height: 250 * 9 / 16 +
+                          ZSpace.sm +
+                          2 +
+                          (14 * 1.35 * 2 + 12.5 * 1.45) *
+                              (MediaQuery.textScalerOf(context).scale(14) / 14) +
+                          8,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
@@ -373,7 +378,8 @@ class _SkeletonGrid extends StatelessWidget {
               crossAxisCount: columns,
               crossAxisSpacing: ZSpace.md,
               mainAxisSpacing: ZSpace.lg,
-              mainAxisExtent: (width - ZSpace.md * (columns - 1)) / columns * 9 / 16 + 84,
+              mainAxisExtent: (width - ZSpace.md * (columns - 1)) / columns * 9 / 16 +
+                  videoCardTextAllowance(context),
             ),
             delegate: SliverChildBuilderDelegate(
               (BuildContext context, int index) => Column(

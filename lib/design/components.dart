@@ -308,6 +308,16 @@ class _Badge extends StatelessWidget {
   }
 }
 
+/// Vertical space reserved under a video thumbnail for the two-line title
+/// and one-line meta row. Grows with the accessibility text scale so large
+/// text cannot overflow the fixed-extent grid cells.
+double videoCardTextAllowance(BuildContext context) {
+  final double scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+  // +6px absorbs real font ascent/descent beyond the nominal line heights.
+  final double needed = ZSpace.sm + 4 + (14 * 1.35 * 2 + 12.5 * 1.45) * scale + 6;
+  return needed > 84 ? needed : 84;
+}
+
 class SliverVideoGrid extends StatelessWidget {
   const SliverVideoGrid({
     super.key,
@@ -340,7 +350,7 @@ class SliverVideoGrid extends StatelessWidget {
             : 1;
         final double spacing = columns == 1 ? 0 : ZSpace.md;
         final double cardWidth = (width - spacing * (columns - 1)) / columns;
-        final double cardHeight = cardWidth * 9 / 16 + 84;
+        final double cardHeight = cardWidth * 9 / 16 + videoCardTextAllowance(context);
         return SliverPadding(
           padding: padding,
           sliver: SliverGrid(
@@ -423,7 +433,7 @@ class ZChannelCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) trailing!,
+            ?trailing,
           ],
         ),
       ),
@@ -670,7 +680,7 @@ class ZSectionHeader extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );
@@ -704,7 +714,7 @@ class ZPageTitle extends StatelessWidget {
               ],
             ),
           ),
-          if (trailing != null) trailing!,
+          ?trailing,
         ],
       ),
     );

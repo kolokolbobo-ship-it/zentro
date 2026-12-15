@@ -12,14 +12,11 @@ import '../youtube/models.dart';
 /// short-lived cache that also makes the app usable after a restart offline.
 class CatalogRepository {
   CatalogRepository({
-    required YouTubeDataSource source,
-    required VideoDao videos,
-    required ChannelDao channels,
-    required CacheDao cache,
-  }) : _source = source,
-       _videos = videos,
-       _channels = channels,
-       _cache = cache;
+    required this._source,
+    required this._videos,
+    required this._channels,
+    required this._cache,
+  });
 
   final YouTubeDataSource _source;
   final VideoDao _videos;

@@ -91,15 +91,11 @@ class SearchState {
 
 class SearchController extends StateNotifier<SearchState> {
   SearchController({
-    required CatalogRepository catalog,
-    required LibraryRepository library,
-    required String Function() region,
-    required String Function() language,
-  }) : _catalog = catalog,
-       _library = library,
-       _region = region,
-       _language = language,
-       super(const SearchState());
+    required this._catalog,
+    required this._library,
+    required this._region,
+    required this._language,
+  }) : super(const SearchState());
 
   final CatalogRepository _catalog;
   final LibraryRepository _library;
