@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
+import '../../core/cancellation.dart';
 import '../playback_models.dart';
 import 'source_utils.dart';
 import 'video_source.dart';
@@ -12,9 +15,8 @@ import 'video_source.dart';
 class PipedSource implements VideoSource {
   PipedSource({
     List<String>? instances,
-    Duration instanceTimeout = const Duration(seconds: 4),
-  }) : _instances = instances ?? _defaultInstances,
-       _instanceTimeout = instanceTimeout;
+    this._instanceTimeout = const Duration(seconds: 4),
+  }) : _instances = instances ?? _defaultInstances;
 
   static const List<String> _defaultInstances = <String>[
     'https://pipedapi.kavin.rocks',
@@ -35,35 +37,65 @@ class PipedSource implements VideoSource {
   bool get supportedOnCurrentPlatform => true;
 
   @override
-  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false}) async {
+  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false, RequestCanceller? canceller}) async {
+    if (_instances.isEmpty) {
+      throw PlaybackSourceException('No Piped instance is configured.');
+    }
+    // Parallel first-success-wins across instances (see InvidiousSource):
+    // dead instances fail fast instead of serially consuming timeouts.
+    final RequestCanceller token = canceller ?? RequestCanceller();
+    final Completer<PlaybackSourceResult> completer = Completer<PlaybackSourceResult>();
     final List<String> failures = <String>[];
-    for (final String base in _instances) {
-      final Dio client = Dio(
-        BaseOptions(
-          connectTimeout: _instanceTimeout,
-          receiveTimeout: _instanceTimeout,
-          sendTimeout: _instanceTimeout,
-          responseType: ResponseType.json,
-          headers: const <String, String>{'Accept': 'application/json'},
-        ),
-      );
-      try {
-        final String root = base.replaceAll(RegExp(r'/+$'), '');
-        final Response<Map<String, dynamic>> response =
-            await client.get<Map<String, dynamic>>('$root/streams/$videoId');
-        final Map<String, dynamic>? data = response.data;
-        if (data == null) throw const FormatException('Empty response.');
-        final PlaybackSourceResult result = _parse(data, root, live);
-        return result;
-      } catch (error) {
-        failures.add('${_host(base)}: ${_describe(error)}');
-      } finally {
-        client.close(force: true);
+    int pending = _instances.length;
+    bool settled = false;
+
+    void onFailure(String host, String message) {
+      if (settled) return;
+      failures.add('$host: $message');
+      pending--;
+      if (pending == 0 && !completer.isCompleted) {
+        completer.completeError(PlaybackSourceException(failures.join('; ')));
       }
     }
-    throw PlaybackSourceException(
-      failures.isEmpty ? 'No Piped instance is configured.' : failures.join('; '),
-    );
+
+    for (final String base in _instances) {
+      unawaited(() async {
+        final Dio client = Dio(
+          BaseOptions(
+            connectTimeout: _instanceTimeout,
+            receiveTimeout: _instanceTimeout,
+            sendTimeout: _instanceTimeout,
+            responseType: ResponseType.json,
+            headers: const <String, String>{'Accept': 'application/json'},
+          ),
+        );
+        try {
+          final String root = base.replaceAll(RegExp(r'/+$'), '');
+          final Response<Map<String, dynamic>> response = await client.get<Map<String, dynamic>>(
+            '$root/streams/$videoId',
+            cancelToken: token.dioToken,
+          );
+          if (settled) return;
+          final Map<String, dynamic>? data = response.data;
+          if (data == null) throw const FormatException('Empty response.');
+          final PlaybackSourceResult result = _parse(data, root, live);
+          if (settled) return;
+          settled = true;
+          token.cancel('instance-selected');
+          completer.complete(result);
+        } catch (error) {
+          if (token.isCancelled && settled) return;
+          onFailure(_host(base), _describe(error));
+        } finally {
+          client.close(force: true);
+        }
+      }());
+    }
+    try {
+      return await completer.future;
+    } finally {
+      if (!settled) token.cancel('done');
+    }
   }
 
   PlaybackSourceResult _parse(Map<String, dynamic> data, String root, bool liveHint) {

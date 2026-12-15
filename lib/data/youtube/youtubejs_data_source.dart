@@ -53,12 +53,16 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     return parsed < 1 ? 1 : parsed;
   }
 
-  Future<Map<String, dynamic>> _get(String path, {Map<String, dynamic>? query}) async {
+  Future<Map<String, dynamic>> _get(String path, {Map<String, dynamic>? query, RequestCanceller? canceller}) async {
     if (baseUrl.trim().isEmpty) {
       throw const AppFailure(FailureKind.apiError, 'YouTube.js sidecar is not configured.');
     }
     try {
-      final Response<dynamic> response = await _dio.get<dynamic>(path, queryParameters: query);
+      final Response<dynamic> response = await _dio.get<dynamic>(
+        path,
+        queryParameters: query,
+        cancelToken: canceller?.dioToken,
+      );
       if (response.data is Map) {
         return (response.data as Map).cast<String, dynamic>();
       }
@@ -90,6 +94,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     final Map<String, dynamic> data = await _get(
       '/search',
       query: <String, dynamic>{'q': query.text, 'type': 'video', 'page': '$page'},
+      canceller: canceller,
     );
     return Page<Video>(
       items: _items(data).whereType<Map>().map(_parseVideo).toList(growable: false),
@@ -109,6 +114,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     final Map<String, dynamic> data = await _get(
       '/search',
       query: <String, dynamic>{'q': query.text, 'type': 'channel', 'page': '$page'},
+      canceller: canceller,
     );
     return Page<Channel>(
       items: _items(data).whereType<Map>().map(_parseChannel).toList(growable: false),
@@ -128,6 +134,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     final Map<String, dynamic> data = await _get(
       '/search',
       query: <String, dynamic>{'q': query.text, 'type': 'playlist', 'page': '$page'},
+      canceller: canceller,
     );
     return Page<Playlist>(
       items: _items(data).whereType<Map>().map(_parsePlaylist).toList(growable: false),
@@ -137,7 +144,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
 
   @override
   Future<Video> video(String id, {RequestCanceller? canceller}) async {
-    final Map<String, dynamic> data = await _get('/video/$id');
+    final Map<String, dynamic> data = await _get('/video/$id', canceller: canceller);
     return _parseVideoDetails(data);
   }
 
@@ -156,7 +163,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
 
   @override
   Future<Channel> channel(String id, {RequestCanceller? canceller}) async {
-    final Map<String, dynamic> data = await _get('/channel/$id');
+    final Map<String, dynamic> data = await _get('/channel/$id', canceller: canceller);
     final Channel parsed = _parseChannel(data);
     if (parsed.title.isEmpty && parsed.avatarUrl.isEmpty) {
       throw AppFailure(FailureKind.apiError, 'This channel could not be loaded right now.', detail: 'channel=$id');
@@ -171,7 +178,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     String? pageToken,
     RequestCanceller? canceller,
   }) {
-    return _channelVideos(channelId, pageToken);
+    return _channelVideos(channelId, pageToken, canceller: canceller);
   }
 
   @override
@@ -180,14 +187,15 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     String? pageToken,
     RequestCanceller? canceller,
   }) {
-    return _channelVideos(channelId, pageToken);
+    return _channelVideos(channelId, pageToken, canceller: canceller);
   }
 
-  Future<Page<Video>> _channelVideos(String channelId, String? pageToken) async {
+  Future<Page<Video>> _channelVideos(String channelId, String? pageToken, {RequestCanceller? canceller}) async {
     final int page = _page(pageToken);
     final Map<String, dynamic> data = await _get(
       '/channel/$channelId/videos',
       query: <String, dynamic>{'page': '$page'},
+      canceller: canceller,
     );
     return Page<Video>(
       items: _items(data).whereType<Map>().map(_parseVideo).toList(growable: false),
@@ -205,6 +213,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     final Map<String, dynamic> data = await _get(
       '/channel/$channelId/playlists',
       query: <String, dynamic>{'page': '$page'},
+      canceller: canceller,
     );
     return Page<Playlist>(
       items: _items(data).whereType<Map>().map(_parsePlaylist).toList(growable: false),
@@ -223,6 +232,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
       final Map<String, dynamic> data = await _get(
         '/trending',
         query: <String, dynamic>{'region': regionCode.toUpperCase()},
+        canceller: canceller,
       );
       return Page<Video>(
         items: _items(data).whereType<Map>().map(_parseVideo).toList(growable: false),
@@ -234,6 +244,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     final Map<String, dynamic> data = await _get(
       '/search',
       query: <String, dynamic>{'q': query, 'type': 'video', 'page': '$page'},
+      canceller: canceller,
     );
     return Page<Video>(
       items: _items(data).whereType<Map>().map(_parseVideo).toList(growable: false),
@@ -251,7 +262,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
 
   @override
   Future<Playlist> playlist(String id, {RequestCanceller? canceller}) async {
-    final Map<String, dynamic> data = await _get('/playlist/$id');
+    final Map<String, dynamic> data = await _get('/playlist/$id', canceller: canceller);
     final Playlist parsed = _parsePlaylist(data);
     if (parsed.title.isEmpty) {
       throw AppFailure(FailureKind.apiError, 'This playlist could not be loaded right now.', detail: 'playlist=$id');
@@ -269,6 +280,7 @@ class YouTubeJsDataSource implements YouTubeDataSource {
     final Map<String, dynamic> data = await _get(
       '/playlist/$playlistId/videos',
       query: <String, dynamic>{'page': '$page'},
+      canceller: canceller,
     );
     return Page<Video>(
       items: _items(data).whereType<Map>().map(_parseVideo).toList(growable: false),

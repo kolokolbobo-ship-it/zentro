@@ -1,3 +1,4 @@
+import '../../core/cancellation.dart';
 import '../playback_models.dart';
 
 /// Contract implemented by every video source. The player controller and UI
@@ -17,6 +18,10 @@ abstract class VideoSource {
   /// Resolves normalized playback data for [videoId].
   ///
   /// Implementations must throw [PlaybackSourceException] on a recoverable
-  /// failure so the source manager can try the next source.
-  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false});
+  /// failure so the source manager can try the next source. When
+  /// [canceller] is cancelled (a faster source won, the attempt timed out,
+  /// or the user navigated away) implementations must abort promptly and
+  /// throw — silently ignoring cancellation leaks requests and can get a
+  /// healthy source falsely cooled down by a timeout.
+  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false, RequestCanceller? canceller});
 }

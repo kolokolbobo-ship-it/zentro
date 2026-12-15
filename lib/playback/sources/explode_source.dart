@@ -1,5 +1,6 @@
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
+import '../../core/cancellation.dart';
 import '../playback_models.dart';
 import 'source_utils.dart';
 import 'video_source.dart';
@@ -25,11 +26,35 @@ class ExplodeSource implements VideoSource {
   bool get supportedOnCurrentPlatform => true;
 
   @override
-  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false}) async {
+  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false, RequestCanceller? canceller}) async {
     final YoutubeExplode yt = YoutubeExplode();
+    // youtube_explode has no token API; closing its HTTP client is the
+    // cancellation mechanism. When the manager cancels us (a faster source
+    // won, attempt timeout, user navigated away), close immediately so the
+    // in-flight manifest request aborts instead of running to completion.
+    canceller?.dioToken.whenCancel.then((_) {
+      try {
+        yt.close();
+      } catch (_) {}
+    }).catchError((_) {
+      try {
+        yt.close();
+      } catch (_) {}
+      return null;
+    });
     try {
+      if (canceller?.isCancelled ?? false) {
+        throw PlaybackSourceException('cancelled');
+      }
+      // Captions are optional and must never gate the first frame: fetch
+      // them concurrently with the manifest and cap the wait afterwards.
+      final Future<List<PlaybackSubtitle>> subtitlesFuture =
+          live ? Future<List<PlaybackSubtitle>>.value(const <PlaybackSubtitle>[]) : _subtitles(yt, videoId);
       final StreamManifest manifest =
           await yt.videos.streamsClient.getManifest(videoId).timeout(_timeout);
+      if (canceller?.isCancelled ?? false) {
+        throw PlaybackSourceException('cancelled');
+      }
 
       if (live) {
         final List<HlsMuxedStreamInfo> muxed =
@@ -88,7 +113,10 @@ class ExplodeSource implements VideoSource {
         throw PlaybackSourceException('No progressive or adaptive streams were returned.');
       }
 
-      final List<PlaybackSubtitle> subtitles = await _subtitles(yt, videoId);
+      final List<PlaybackSubtitle> subtitles = await subtitlesFuture.timeout(
+        const Duration(seconds: 2),
+        onTimeout: () => const <PlaybackSubtitle>[],
+      );
 
       return PlaybackSourceResult(
         sourceId: id,
@@ -101,6 +129,9 @@ class ExplodeSource implements VideoSource {
     } on PlaybackSourceException {
       rethrow;
     } catch (error) {
+      if (canceller?.isCancelled ?? false) {
+        throw PlaybackSourceException('cancelled');
+      }
       throw PlaybackSourceException(_describe(error));
     } finally {
       yt.close();

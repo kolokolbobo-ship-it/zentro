@@ -26,12 +26,23 @@ const HOST = process.env.HOST || '0.0.0.0';
 let ytPromise = null;
 function innertube() {
   if (!ytPromise) {
-    ytPromise = Innertube.create({
+    const created = Innertube.create({
       cache: new UniversalCache(false),
       generate_session_locally: true,
-    }).catch((e) => { ytPromise = null; throw e; });
+    });
+    ytPromise = Promise.race([
+      created,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Innertube.create timed out')), 20000)),
+    ]).catch((e) => { ytPromise = null; throw e; });
   }
   return ytPromise;
+}
+
+function withTimeout(promise, ms, label) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)),
+  ]);
 }
 
 // ---------------------------------------------------------------------------
@@ -248,6 +259,7 @@ function collectVideos(root, out = [], seen = new Set()) {
 // ---------------------------------------------------------------------------
 
 function sendJson(res, status, body) {
+  if (res.writableEnded) return;
   const data = JSON.stringify(body);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -410,11 +422,12 @@ async function route(req, res) {
 }
 
 const server = createServer((req, res) => {
-  route(req, res).catch((error) => {
-    console.error('[innertube] error:', error?.message ?? error);
-    if (!res.headersSent) sendJson(res, 502, { error: String(error?.message ?? error) });
-    else res.end();
-  });
+  withTimeout(route(req, res), 25000, 'request')
+    .catch((error) => {
+      console.error('[innertube] error:', error?.message ?? error);
+      if (!res.headersSent) sendJson(res, 502, { error: String(error?.message ?? error) });
+      else if (!res.writableEnded) res.end();
+    });
 });
 
 server.listen(PORT, HOST, () => {

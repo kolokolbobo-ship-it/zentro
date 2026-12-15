@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zentro/core/cancellation.dart';
 import 'package:zentro/playback/playback_models.dart';
 import 'package:zentro/playback/source_manager.dart';
 import 'package:zentro/playback/sources/video_source.dart';
@@ -23,14 +24,21 @@ class _FakeSource implements VideoSource {
   final String? failure;
   final Duration delay;
   int calls = 0;
+  bool cancelledSeen = false;
+  final List<RequestCanceller?> seenCancellers = <RequestCanceller?>[];
 
   @override
   bool get supportedOnCurrentPlatform => supported;
 
   @override
-  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false}) async {
+  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false, RequestCanceller? canceller}) async {
     calls++;
+    seenCancellers.add(canceller);
     if (delay > Duration.zero) await Future<void>.delayed(delay);
+    if (canceller?.isCancelled ?? false) {
+      cancelledSeen = true;
+      throw PlaybackSourceException('cancelled');
+    }
     if (failure != null) throw PlaybackSourceException(failure!);
     return PlaybackSourceResult(
       sourceId: id,
@@ -131,7 +139,7 @@ void main() {
 
   test('an engine failure on a cached source forces another source next time', () async {
     final _FakeSource first = _FakeSource(id: 'first', label: 'First');
-    final _FakeSource second = _FakeSource(id: 'second', label: 'Second');
+    final _FakeSource second = _FakeSource(id: 'second', label: 'Second', delay: const Duration(milliseconds: 60));
     final SourceManager manager = SourceManager(sources: <VideoSource>[first, second]);
 
     final PlaybackSourceResult result = await manager.resolve('abc');
@@ -168,5 +176,43 @@ void main() {
 
     await expectLater(manager.resolve('  '), throwsA(isA<PlaybackException>()));
     expect(source.calls, 0);
+  });
+
+  test('first success wins and the slow loser is cancelled', () async {
+    final _FakeSource slow = _FakeSource(id: 'slow', label: 'Slow', delay: const Duration(milliseconds: 300));
+    final _FakeSource fast = _FakeSource(id: 'fast', label: 'Fast', delay: const Duration(milliseconds: 10));
+    final SourceManager manager = SourceManager(sources: <VideoSource>[slow, fast]);
+
+    final PlaybackSourceResult result = await manager.resolve('abc');
+
+    expect(result.sourceId, 'fast');
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    expect(slow.cancelledSeen, isTrue);
+  });
+
+  test('a rejected stream URL falls through to the next source', () async {
+    final _FakeSource first = _FakeSource(id: 'first', label: 'First');
+    final _FakeSource second = _FakeSource(id: 'second', label: 'Second', delay: const Duration(milliseconds: 30));
+    final SourceManager manager = SourceManager(
+      sources: <VideoSource>[first, second],
+      urlProbe: (String url) => Future<bool>.value(!url.contains('/first/')),
+    );
+
+    final PlaybackSourceResult result = await manager.resolve('abc');
+
+    expect(result.sourceId, 'second');
+  });
+
+  test('starting another video cancels the previous in-flight resolve', () async {
+    final _FakeSource slow = _FakeSource(id: 'slow', label: 'Slow', delay: const Duration(milliseconds: 200));
+    final SourceManager manager = SourceManager(sources: <VideoSource>[slow]);
+
+    final Future<PlaybackSourceResult> first = manager.resolve('one');
+    final Future<PlaybackSourceResult> second = manager.resolve('two');
+
+    await expectLater(first, throwsA(isA<PlaybackException>()));
+    final PlaybackSourceResult secondResult = await second;
+    expect(secondResult.videoUrl, contains('/two'));
+    expect(slow.seenCancellers.first?.isCancelled, isTrue);
   });
 }

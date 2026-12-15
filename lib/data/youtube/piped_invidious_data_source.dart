@@ -101,12 +101,12 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     RequestCanceller? canceller,
   }) async {
     if (categoryId == null || categoryId == 'all') {
-      return _trending(regionCode, pageToken);
+      return _trending(regionCode, pageToken, canceller: canceller);
     }
     if (categoryId == 'gaming') {
-      final Page<Video>? gaming = await _invidiousTrending(regionCode, type: 'gaming', pageToken: pageToken);
+      final Page<Video>? gaming = await _invidiousTrending(regionCode, type: 'gaming', pageToken: pageToken, canceller: canceller);
       if (gaming != null) return gaming;
-      return _trending(regionCode, pageToken);
+      return _trending(regionCode, pageToken, canceller: canceller);
     }
     final String query = _topicQueries[categoryId] ?? categoryId;
     final Page<Video> searched = await searchVideos(
@@ -119,13 +119,13 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     return searched;
   }
 
-  Future<Page<Video>> _trending(String regionCode, String? pageToken) async {
+  Future<Page<Video>> _trending(String regionCode, String? pageToken, {RequestCanceller? canceller}) async {
     // Piped first (GasTube's default instance), Invidious as fallback.
     try {
       final Response<dynamic> response = await _piped.get<dynamic>(
         '/trending',
         queryParameters: <String, dynamic>{'region': regionCode.toUpperCase()},
-        cancelToken: _cancelToken(null),
+        cancelToken: _cancelToken(canceller),
       );
       if (response.data is List) {
         final List<Video> items = _parsePipedVideos(response.data as List<dynamic>);
@@ -134,7 +134,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     } catch (_) {
       // Fall through to Invidious.
     }
-    final Page<Video>? invidious = await _invidiousTrending(regionCode, pageToken: pageToken);
+    final Page<Video>? invidious = await _invidiousTrending(regionCode, pageToken: pageToken, canceller: canceller);
     if (invidious != null) return invidious;
     throw const AppFailure(
       FailureKind.apiError,
@@ -146,6 +146,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     String regionCode, {
     String? type,
     String? pageToken,
+    RequestCanceller? canceller,
   }) async {
     for (final String base in _invidiousBases) {
       try {
@@ -153,9 +154,10 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
           '$base/api/v1/trending',
           queryParameters: <String, dynamic>{
             'region': regionCode.toUpperCase(),
-            if (type != null) 'type': type,
-            if (pageToken != null) 'page': pageToken,
+            'type': ?type,
+            'page': ?pageToken,
           },
+          cancelToken: _cancelToken(canceller),
         );
         if (response.data is List) {
           final List<Video> items = _parseInvidiousVideos(response.data as List<dynamic>);
@@ -185,9 +187,9 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     String? pageToken,
     RequestCanceller? canceller,
   }) async {
-    final Page<Video> piped = await _pipedSearch(query.text, 'videos', pageToken);
+    final Page<Video> piped = await _pipedSearch(query.text, 'videos', pageToken, canceller: canceller);
     if (piped.items.isNotEmpty) return piped;
-    final Page<Video> invidious = await _invidiousSearch(query.text, 'video', pageToken);
+    final Page<Video> invidious = await _invidiousSearch(query.text, 'video', pageToken, canceller: canceller);
     if (invidious.items.isNotEmpty) return invidious;
     if (piped.items.isEmpty && invidious.items.isEmpty) {
       // Both sources answered empty (or failed): surface the search result
@@ -211,8 +213,9 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
         queryParameters: <String, dynamic>{
           'q': query.text,
           'filter': 'channels',
-          if (pageToken != null) 'nextpage': pageToken,
+          'nextpage': ?pageToken,
         },
+        cancelToken: _cancelToken(canceller),
       );
       if (response.data is Map) {
         final Map<String, dynamic> data = (response.data as Map).cast<String, dynamic>();
@@ -232,8 +235,9 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
           queryParameters: <String, dynamic>{
             'q': query.text,
             'type': 'channel',
-            if (pageToken != null) 'page': pageToken,
+            'page': ?pageToken,
           },
+          cancelToken: _cancelToken(canceller),
         );
         if (response.data is List) {
           return Page<Channel>(
@@ -265,8 +269,9 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
         queryParameters: <String, dynamic>{
           'q': query.text,
           'filter': 'playlists',
-          if (pageToken != null) 'nextpage': pageToken,
+          'nextpage': ?pageToken,
         },
+        cancelToken: _cancelToken(canceller),
       );
       if (response.data is Map) {
         final Map<String, dynamic> data = (response.data as Map).cast<String, dynamic>();
@@ -286,8 +291,9 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
           queryParameters: <String, dynamic>{
             'q': query.text,
             'type': 'playlist',
-            if (pageToken != null) 'page': pageToken,
+            'page': ?pageToken,
           },
+          cancelToken: _cancelToken(canceller),
         );
         if (response.data is List) {
           return Page<Playlist>(
@@ -305,15 +311,16 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     throw const AppFailure(FailureKind.apiError, 'Playlist search is unavailable right now.');
   }
 
-  Future<Page<Video>> _pipedSearch(String query, String filter, String? pageToken) async {
+  Future<Page<Video>> _pipedSearch(String query, String filter, String? pageToken, {RequestCanceller? canceller}) async {
     try {
       final Response<dynamic> response = await _piped.get<dynamic>(
         '/search',
         queryParameters: <String, dynamic>{
           'q': query,
           'filter': filter,
-          if (pageToken != null) 'nextpage': pageToken,
+          'nextpage': ?pageToken,
         },
+        cancelToken: _cancelToken(canceller),
       );
       if (response.data is Map) {
         final Map<String, dynamic> data = (response.data as Map).cast<String, dynamic>();
@@ -329,7 +336,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     return const Page<Video>(items: <Video>[]);
   }
 
-  Future<Page<Video>> _invidiousSearch(String query, String type, String? pageToken) async {
+  Future<Page<Video>> _invidiousSearch(String query, String type, String? pageToken, {RequestCanceller? canceller}) async {
     for (final String base in _invidiousBases) {
       try {
         final Response<dynamic> response = await _invidious.get<dynamic>(
@@ -337,8 +344,9 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
           queryParameters: <String, dynamic>{
             'q': query,
             'type': type,
-            if (pageToken != null) 'page': pageToken,
+            'page': ?pageToken,
           },
+          cancelToken: _cancelToken(canceller),
         );
         if (response.data is List) {
           return Page<Video>(
@@ -363,7 +371,10 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     // views, keywords â€” everything the watch page/profile needs.
     for (final String base in _invidiousBases) {
       try {
-        final Response<dynamic> response = await _invidious.get<dynamic>('$base/api/v1/videos/$id');
+        final Response<dynamic> response = await _invidious.get<dynamic>(
+          '$base/api/v1/videos/$id',
+          cancelToken: _cancelToken(canceller),
+        );
         if (response.data is Map) {
           return _parseInvidiousVideoDetails((response.data as Map).cast<String, dynamic>());
         }
@@ -373,7 +384,10 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     }
     // Piped streams payload as fallback (metadata fields only).
     try {
-      final Response<dynamic> response = await _piped.get<dynamic>('/streams/$id');
+      final Response<dynamic> response = await _piped.get<dynamic>(
+        '/streams/$id',
+        cancelToken: _cancelToken(canceller),
+      );
       if (response.data is Map) {
         return _parsePipedStreamDetails((response.data as Map).cast<String, dynamic>(), id);
       }
@@ -407,7 +421,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
 
   @override
   Future<Channel> channel(String id, {RequestCanceller? canceller}) async {
-    final Map<String, dynamic> data = await _browse(<String, dynamic>{'browseId': id});
+    final Map<String, dynamic> data = await _browse(<String, dynamic>{'browseId': id}, canceller: canceller);
     final Channel parsed = _parseChannelBrowse(data, id);
     if (parsed.title.isEmpty && parsed.avatarUrl.isEmpty) {
       throw AppFailure(FailureKind.apiError, 'This channel could not be loaded right now.', detail: 'channel=$id');
@@ -422,7 +436,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     String? pageToken,
     RequestCanceller? canceller,
   }) async {
-    return _channelVideos(channelId, pageToken);
+    return _channelVideos(channelId, pageToken, canceller: canceller);
   }
 
   @override
@@ -432,7 +446,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     RequestCanceller? canceller,
   }) async {
     // No sort parameter on the instances we have; uploads page stands in.
-    return _channelVideos(channelId, pageToken);
+    return _channelVideos(channelId, pageToken, canceller: canceller);
   }
 
   // ---------------------------------------------------------------------------
@@ -441,7 +455,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
 
   @override
   Future<Playlist> playlist(String id, {RequestCanceller? canceller}) async {
-    final Map<String, dynamic> data = await _browse(<String, dynamic>{'browseId': 'VL$id'});
+    final Map<String, dynamic> data = await _browse(<String, dynamic>{'browseId': 'VL$id'}, canceller: canceller);
     final Playlist parsed = _parsePlaylistBrowse(data, id).meta;
     if (parsed.title.isEmpty) {
       throw AppFailure(FailureKind.apiError, 'This playlist could not be loaded right now.', detail: 'playlist=$id');
@@ -458,7 +472,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     final Map<String, dynamic> body = pageToken == null
         ? <String, dynamic>{'browseId': 'VL$playlistId'}
         : <String, dynamic>{'continuation': pageToken};
-    final Map<String, dynamic> data = await _browse(body);
+    final Map<String, dynamic> data = await _browse(body, canceller: canceller);
     final PlaylistBrowse parsed = _parsePlaylistBrowse(data, playlistId);
     return Page<Video>(items: parsed.videos, nextPageToken: parsed.nextPageToken);
   }
@@ -501,11 +515,12 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
         },
       };
 
-  Future<Map<String, dynamic>> _browse(Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _browse(Map<String, dynamic> body, {RequestCanceller? canceller}) async {
     try {
       final Response<dynamic> response = await _innertube.post<dynamic>(
         'https://www.youtube.com/youtubei/v1/browse?prettyPrint=false',
         data: <String, dynamic>{..._webContext, ...body},
+        cancelToken: _cancelToken(canceller),
       );
       if (response.data is Map) {
         return (response.data as Map).cast<String, dynamic>();
@@ -522,13 +537,13 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
 
   bool _isNotFound(DioException error) => error.response?.statusCode == 404;
 
-  CancelToken? _cancelToken(RequestCanceller? canceller) => null;
+  CancelToken? _cancelToken(RequestCanceller? canceller) => canceller?.dioToken;
 
-  Future<Page<Video>> _channelVideos(String channelId, String? pageToken) async {
+  Future<Page<Video>> _channelVideos(String channelId, String? pageToken, {RequestCanceller? canceller}) async {
     final Map<String, dynamic> body = pageToken == null
         ? <String, dynamic>{'browseId': channelId}
         : <String, dynamic>{'continuation': pageToken};
-    final Map<String, dynamic> data = await _browse(body);
+    final Map<String, dynamic> data = await _browse(body, canceller: canceller);
     final List<Video> videos = <Video>[];
     String? nextToken;
     final List<dynamic> items = _findRichGridItems(data);

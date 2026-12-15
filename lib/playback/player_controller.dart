@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'playback_diagnostics.dart';
 import 'playback_models.dart';
 import 'source_manager.dart';
 
@@ -35,9 +36,7 @@ VideoControllerConfiguration _videoControllerConfiguration() {
 /// a different video reuses them, which avoids leaking native decoders when the
 /// user moves between videos and into the mini player.
 class PlaybackController extends ChangeNotifier {
-  PlaybackController({required SourceManager sourceManager, bool autoplay = true})
-      : _sourceManager = sourceManager,
-        _autoplay = autoplay {
+  PlaybackController({required this._sourceManager, this._autoplay = true}) {
     _player = Player();
     _videoController = VideoController(
       _player,
@@ -91,6 +90,13 @@ class PlaybackController extends ChangeNotifier {
   String? _errorMessage;
   String? _errorDetail;
   DateTime _lastPositionNotify = DateTime.fromMillisecondsSinceEpoch(0);
+
+  int _diagnosticSeq = 0;
+  int? _diagnosticRequestId;
+  Stopwatch? _diagnosticClock;
+  bool _diagnosticActive = false;
+  bool _firstFrameLogged = false;
+  bool _metadataLogged = false;
 
   VideoController get videoController => _videoController;
 
@@ -158,6 +164,10 @@ class PlaybackController extends ChangeNotifier {
         if (value > Duration.zero) {
           _duration = value;
           _ready = true;
+          if (_diagnosticActive && !_firstFrameLogged) {
+            _firstFrameLogged = true;
+            _diag('first_frame_rendered', sourceId: _result?.sourceId);
+          }
         }
         _notify();
       }),
@@ -198,6 +208,7 @@ class PlaybackController extends ChangeNotifier {
       return;
     }
     final int generation = ++_generation;
+    _beginDiagnostic();
     _videoId = videoId;
     _liveHint = live;
     _result = null;
@@ -221,10 +232,13 @@ class PlaybackController extends ChangeNotifier {
     _notify();
 
     try {
-      await _player.pause();
       await _player.stop();
-      final PlaybackSourceResult result =
-          await _sourceManager.resolve(videoId, live: live, force: force);
+      final PlaybackSourceResult result = await _sourceManager.resolve(
+        videoId,
+        live: live,
+        force: force,
+        diagnosticRequestId: _diagnosticRequestId,
+      );
       if (_disposed || generation != _generation) return;
       _applyResult(result);
       await _open(generation: generation, startAt: startAt, autoplay: _autoplay);
@@ -243,6 +257,7 @@ class PlaybackController extends ChangeNotifier {
     Duration startAt = Duration.zero,
   }) async {
     final int generation = ++_generation;
+    _beginDiagnostic();
     _videoId = videoId;
     _liveHint = false;
     _errorMessage = null;
@@ -265,7 +280,6 @@ class PlaybackController extends ChangeNotifier {
     _notify();
 
     try {
-      await _player.pause();
       await _player.stop();
       if (_disposed || generation != _generation) return;
       final String videoUri = Uri.file(videoPath).toString();
@@ -304,6 +318,7 @@ class PlaybackController extends ChangeNotifier {
 
   void _applyResult(PlaybackSourceResult result) {
     _result = result;
+    _diag('source_selected', sourceId: result.sourceId);
     _qualities = result.qualities;
     _audioTracks = result.audioTracks;
     _subtitles = result.subtitles;
@@ -332,6 +347,7 @@ class PlaybackController extends ChangeNotifier {
 
     final PlaybackQuality? quality = _selectedQuality;
     final String url = quality?.url ?? result.videoUrl;
+    _diag('media_open_started', sourceId: result.sourceId);
     try {
       await _player.open(Media(url, httpHeaders: _headers), play: false);
       if (_disposed || generation != _generation) return;
@@ -435,7 +451,12 @@ class PlaybackController extends ChangeNotifier {
     final Duration position = _position;
     final bool wasPlaying = _playing;
     _selectedQualityId = qualityId;
-    await _open(generation: generation, startAt: position, autoplay: wasPlaying);
+    try {
+      await _open(generation: generation, startAt: position, autoplay: wasPlaying);
+    } catch (error) {
+      if (_disposed || generation != _generation) return;
+      _onEngineError('$error');
+    }
   }
 
   /// `null` means automatic, `'off'` disables audio, any other value selects an
@@ -543,6 +564,8 @@ class PlaybackController extends ChangeNotifier {
 
   /// Stops playback and forgets the current video (mini player close).
   Future<void> stopAndClear() async {
+    _diag('request_cancelled', sourceId: _result?.sourceId);
+    _diagnosticActive = false;
     _generation++;
     _videoId = null;
     _result = null;
@@ -574,7 +597,7 @@ class PlaybackController extends ChangeNotifier {
     // A stream URL that mpv cannot open (403 from a dead instance, expired
     // token, unreachable edge) must not end playback: report the source and
     // re-resolve through the next one, up to three recoveries per load.
-    if (_result != null && _recoveryAttempts < 3) {
+    if (_result != null && _result!.sourceId != 'local' && _recoveryAttempts < 3) {
       _recoveryAttempts++;
       final Duration position = _position;
       final bool wasPlaying = _playing;
@@ -591,6 +614,8 @@ class PlaybackController extends ChangeNotifier {
     _errorDetail = message;
     _loading = false;
     _ready = false;
+    _diag('playback_failed', sourceId: _result?.sourceId, detail: 'kind=engine_error');
+    _diagnosticActive = false;
     _notify();
   }
 
@@ -598,8 +623,12 @@ class PlaybackController extends ChangeNotifier {
     while (!_disposed) {
       final int generation = ++_generation;
       try {
-        final PlaybackSourceResult result =
-            await _sourceManager.resolve(videoId, live: _liveHint, force: true);
+        final PlaybackSourceResult result = await _sourceManager.resolve(
+          videoId,
+          live: _liveHint,
+          force: true,
+          diagnosticRequestId: _diagnosticRequestId,
+        );
         if (_disposed || generation != _generation) return;
         _applyResult(result);
         await _open(generation: generation, startAt: position, autoplay: wasPlaying);
@@ -624,6 +653,13 @@ class PlaybackController extends ChangeNotifier {
   void _fail(Object error) {
     _loading = false;
     _ready = false;
+    final String kind = error is PlaybackException
+        ? 'all_sources_failed'
+        : error is PlaybackSourceException
+            ? 'source_error'
+            : 'engine_error';
+    _diag('playback_failed', sourceId: _result?.sourceId, detail: 'kind=$kind');
+    _diagnosticActive = false;
     if (error is PlaybackException) {
       _errorMessage = error.message;
       _errorDetail = error.detail;
@@ -647,6 +683,38 @@ class PlaybackController extends ChangeNotifier {
       return 'The stream timed out. Check the connection and try again.';
     }
     return 'Playback failed.';
+  }
+
+  /// Called by the video screen when watch-page metadata first arrives, so
+  /// diagnostics can separate metadata latency from source resolution.
+  void markMetadataReceived() {
+    if (_metadataLogged) return;
+    _metadataLogged = true;
+    _diag('metadata_received');
+  }
+
+  void _beginDiagnostic() {
+    if (_diagnosticActive) {
+      _diag('request_cancelled', sourceId: _result?.sourceId);
+    }
+    _diagnosticRequestId = ++_diagnosticSeq;
+    _diagnosticClock = Stopwatch()..start();
+    _diagnosticActive = true;
+    _firstFrameLogged = false;
+    _metadataLogged = false;
+    _diag('request_started');
+  }
+
+  void _diag(String event, {String? sourceId, String? detail}) {
+    final int? id = _diagnosticRequestId;
+    if (id == null || !_diagnosticActive) return;
+    PlaybackDiagnostics.instance.log(
+      id,
+      event,
+      sourceId: sourceId,
+      elapsed: _diagnosticClock?.elapsed,
+      detail: detail,
+    );
   }
 
   void _notify() {

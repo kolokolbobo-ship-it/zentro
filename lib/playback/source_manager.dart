@@ -2,18 +2,23 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 
+import '../../core/cancellation.dart';
+import 'playback_diagnostics.dart';
 import 'playback_models.dart';
 import 'sources/explode_source.dart';
 import 'sources/invidious_source.dart';
 import 'sources/piped_source.dart';
 import 'sources/video_source.dart';
 
-/// Coordinates the registered [VideoSource]s: ordered fallback, per-source
-/// timeout, short-lived result cache, and failure cooldowns.
+/// Coordinates the registered [VideoSource]s.
 ///
-/// The manager never retries a source in a loop. Each resolve attempts every
-/// compatible source at most once, then returns a single error that explains
-/// what each source said.
+/// Resolution is a race: every healthy source starts at once and the first
+/// result whose stream URL passes validation wins; the losers are cancelled
+/// through their tokens. Cooling-down sources (recently failed) are only
+/// tried when every healthy source has already failed fast — never after a
+/// full-budget timeout, so worst-case latency stays bounded by
+/// [attemptTimeout] per phase. A new resolve for a different video cancels
+/// the previous one’s in-flight requests instead of letting them run on.
 class SourceManager {
   SourceManager({
     List<VideoSource>? sources,
@@ -21,6 +26,7 @@ class SourceManager {
     this.failureCooldown = const Duration(minutes: 2),
     this.attemptTimeout = const Duration(seconds: 25),
     this.probeUrls = true,
+    this.urlProbe,
   }) : sources = List<VideoSource>.unmodifiable(sources ??
             <VideoSource>[
               InvidiousSource(),
@@ -36,12 +42,17 @@ class SourceManager {
   /// Range-probe resolved stream URLs before handing them to the player.
   /// Public instances routinely return expired/IP-bound googlevideo URLs
   /// that mpv then fails to open ("Failed to open …"); probing lets the
-  /// manager skip such a source immediately and fall through to the next.
+  /// manager reject such a candidate immediately and keep racing others.
   final bool probeUrls;
+
+  /// Injectable URL validator (defaults to a real Range probe). Tests use
+  /// this to simulate rejected URLs without network access.
+  final Future<bool> Function(String url)? urlProbe;
 
   final Map<String, _CachedResult> _cache = <String, _CachedResult>{};
   final Map<String, DateTime> _coolingUntil = <String, DateTime>{};
   final Map<String, Future<PlaybackSourceResult>> _inFlight = <String, Future<PlaybackSourceResult>>{};
+  final Map<String, List<RequestCanceller>> _activeCancellers = <String, List<RequestCanceller>>{};
 
   bool isCoolingDown(String sourceId, {DateTime? now}) {
     final DateTime? until = _coolingUntil[sourceId];
@@ -68,15 +79,17 @@ class SourceManager {
     return entry.result;
   }
 
-  /// Resolves [videoId] with ordered fallback.
+  /// Resolves [videoId] with first-success-wins racing.
   ///
-  /// A valid cache entry wins unless [force] is true. Concurrent calls for the
-  /// same video share one future so a UI rebuild cannot start duplicate
-  /// network requests.
+  /// A valid cache entry wins unless [force] is true. Concurrent calls for
+  /// the same video share one future so a UI rebuild cannot start duplicate
+  /// network requests. Starting a resolve for another key cancels the
+  /// previous in-flight requests.
   Future<PlaybackSourceResult> resolve(
     String videoId, {
     bool live = false,
     bool force = false,
+    int? diagnosticRequestId,
   }) {
     if (videoId.trim().isEmpty) {
       return Future<PlaybackSourceResult>.error(
@@ -90,84 +103,208 @@ class SourceManager {
       final Future<PlaybackSourceResult>? pending = _inFlight[key];
       if (pending != null) return pending;
     }
-
-    final Future<PlaybackSourceResult> future = _resolveInternal(videoId, live: live);
+    _cancelInFlight(except: null);
+    final List<RequestCanceller> cancellers = <RequestCanceller>[];
+    _activeCancellers[key] = cancellers;
+    final Future<PlaybackSourceResult> future = _resolveInternal(
+      videoId,
+      live: live,
+      diagnosticRequestId: diagnosticRequestId,
+      activeCancellers: cancellers,
+    );
     _inFlight[key] = future;
     return future.whenComplete(() {
       if (identical(_inFlight[key], future)) _inFlight.remove(key);
+      if (identical(_activeCancellers[key], cancellers)) _activeCancellers.remove(key);
     });
+  }
+
+  void _cancelInFlight({required String? except}) {
+    for (final MapEntry<String, List<RequestCanceller>> entry in _activeCancellers.entries) {
+      if (entry.key == except) continue;
+      for (final RequestCanceller canceller in entry.value) {
+        canceller.cancel('superseded');
+      }
+    }
   }
 
   Future<PlaybackSourceResult> _resolveInternal(
     String videoId, {
     required bool live,
+    required int? diagnosticRequestId,
+    required List<RequestCanceller> activeCancellers,
   }) async {
     final DateTime now = DateTime.now();
     final List<VideoSource> supported =
         sources.where((VideoSource source) => source.supportedOnCurrentPlatform).toList(growable: false);
-    // Healthy sources go first, but a cooling source is only deprioritised, not
-    // banned: if everything else fails (or every source is cooling down), the
-    // user's explicit request still tries the full list once.
     final List<VideoSource> ready = supported
         .where((VideoSource source) => !isCoolingDown(source.id, now: now))
         .toList(growable: false);
     final List<VideoSource> cooling = supported
         .where((VideoSource source) => isCoolingDown(source.id, now: now))
         .toList(growable: false);
-    final List<VideoSource> ordered = <VideoSource>[...ready, ...cooling];
 
     final List<SourceAttempt> attempts = <SourceAttempt>[];
-    for (final VideoSource source in ordered) {
+    if (ready.isNotEmpty) {
       try {
-        final PlaybackSourceResult result =
-            await source.resolve(videoId, live: live).timeout(attemptTimeout);
-        if (result.videoUrl.trim().isEmpty) {
-          throw PlaybackSourceException('The source returned an empty stream URL.');
+        return await _race(
+          ready,
+          videoId,
+          live: live,
+          diagnosticRequestId: diagnosticRequestId,
+          activeCancellers: activeCancellers,
+        );
+      } on _RaceFailure catch (failure) {
+        attempts.addAll(failure.attempts);
+        if (failure.timedOut) {
+          throw PlaybackException('Zentro could not find a playable stream.', attempts: attempts);
         }
-        if (probeUrls && !result.isLive && !result.isHls) {
-          final bool videoOk = await _probeUrl(result.videoUrl);
-          final bool audioOk = result.audioTracks.isEmpty ||
-              await _probeUrl(result.audioTracks.first.url);
-          if (!videoOk || !audioOk) {
-            throw PlaybackSourceException('The source returned a stream URL the server rejects.');
-          }
-        }
-        _cache[_key(videoId, live)] = _CachedResult(result, DateTime.now());
-        _trimCache();
-        _coolingUntil.remove(source.id);
-        return result;
-      } on TimeoutException {
-        _coolingUntil[source.id] = DateTime.now().add(failureCooldown);
-        attempts.add(
-          SourceAttempt(
-            sourceId: source.id,
-            sourceLabel: source.label,
-            message: 'timed out after ${attemptTimeout.inSeconds}s',
-          ),
-        );
-      } on PlaybackSourceException catch (error) {
-        _coolingUntil[source.id] = DateTime.now().add(failureCooldown);
-        attempts.add(
-          SourceAttempt(sourceId: source.id, sourceLabel: source.label, message: error.message),
-        );
-      } catch (error) {
-        _coolingUntil[source.id] = DateTime.now().add(failureCooldown);
-        attempts.add(
-          SourceAttempt(
-            sourceId: source.id,
-            sourceLabel: source.label,
-            message: _short(error.toString()),
-          ),
-        );
+        // Healthy sources failed fast: cooling sources get their chance.
       }
     }
-
+    if (cooling.isNotEmpty) {
+      try {
+        return await _race(
+          cooling,
+          videoId,
+          live: live,
+          diagnosticRequestId: diagnosticRequestId,
+          activeCancellers: activeCancellers,
+        );
+      } on _RaceFailure catch (failure) {
+        attempts.addAll(failure.attempts);
+      }
+    }
     throw PlaybackException(
-      ordered.isEmpty
+      supported.isEmpty
           ? 'No video source is available on this platform.'
           : 'Zentro could not find a playable stream.',
       attempts: attempts,
     );
+  }
+
+  Future<PlaybackSourceResult> _race(
+    List<VideoSource> candidates,
+    String videoId, {
+    required bool live,
+    required int? diagnosticRequestId,
+    required List<RequestCanceller> activeCancellers,
+  }) async {
+    final List<SourceAttempt> raceAttempts = <SourceAttempt>[];
+    final Completer<PlaybackSourceResult> completer = Completer<PlaybackSourceResult>();
+    final Map<String, RequestCanceller> cancellers = <String, RequestCanceller>{};
+    final Set<String> pendingIds = candidates.map((VideoSource s) => s.id).toSet();
+    bool settled = false;
+    final Stopwatch clock = Stopwatch()..start();
+
+    void log(String event, {String? sourceId, String? detail}) {
+      final int? id = diagnosticRequestId;
+      if (id == null) return;
+      PlaybackDiagnostics.instance.log(id, event, sourceId: sourceId, elapsed: clock.elapsed, detail: detail);
+    }
+
+    late final Timer timer;
+    void settleWithError(_RaceFailure failure) {
+      if (settled) return;
+      settled = true;
+      timer.cancel();
+      for (final RequestCanceller canceller in cancellers.values) {
+        canceller.cancel('done');
+      }
+      completer.completeError(failure);
+    }
+
+    void onFailure(VideoSource source, String message, {bool cooldown = true}) {
+      if (settled) return;
+      pendingIds.remove(source.id);
+      raceAttempts.add(SourceAttempt(sourceId: source.id, sourceLabel: source.label, message: message));
+      if (cooldown) {
+        _coolingUntil[source.id] = DateTime.now().add(failureCooldown);
+      }
+      log('source_failed', sourceId: source.id, detail: 'kind=${_classify(message)}');
+      if (pendingIds.isEmpty) {
+        settleWithError(_RaceFailure(timedOut: false, attempts: List<SourceAttempt>.of(raceAttempts)));
+      }
+    }
+
+    timer = Timer(attemptTimeout, () {
+      if (settled) return;
+      for (final VideoSource source in candidates) {
+        if (pendingIds.remove(source.id)) {
+          raceAttempts.add(SourceAttempt(sourceId: source.id, sourceLabel: source.label, message: 'timed out after ${attemptTimeout.inSeconds}s'));
+        }
+      }
+      settleWithError(_RaceFailure(timedOut: true, attempts: List<SourceAttempt>.of(raceAttempts)));
+    });
+
+    for (final VideoSource source in candidates) {
+      final RequestCanceller canceller = RequestCanceller();
+      cancellers[source.id] = canceller;
+      activeCancellers.add(canceller);
+      unawaited(() async {
+        log('source_resolution_started', sourceId: source.id);
+        try {
+          final PlaybackSourceResult result =
+              await source.resolve(videoId, live: live, canceller: canceller);
+          if (settled) return;
+          if (result.videoUrl.trim().isEmpty) {
+            throw PlaybackSourceException('The source returned an empty stream URL.');
+          }
+          if (probeUrls && !result.isLive && !result.isHls) {
+            final Future<bool> Function(String) probe = urlProbe ?? _probeUrl;
+            // Video and separate-audio probes run concurrently; awaiting
+            // them serially would add a full round-trip to startup.
+            final List<bool> results = await Future.wait(<Future<bool>>[
+              probe(result.videoUrl),
+              if (result.audioTracks.isNotEmpty) probe(result.audioTracks.first.url),
+            ]);
+            if (settled) return;
+            if (results.any((bool ok) => !ok)) {
+              throw PlaybackSourceException('The source returned a stream URL the server rejects.');
+            }
+            log('stream_url_validated', sourceId: source.id);
+          }
+          if (settled) return;
+          settled = true;
+          timer.cancel();
+          _cache[_key(videoId, live)] = _CachedResult(result, DateTime.now());
+          _trimCache();
+          _coolingUntil.remove(source.id);
+          for (final RequestCanceller other in cancellers.values) {
+            other.cancel('superseded');
+          }
+          completer.complete(result);
+        } catch (error) {
+          if (settled) return;
+          if (canceller.isCancelled) {
+            onFailure(source, 'cancelled', cooldown: false);
+          } else if (error is TimeoutException) {
+            onFailure(source, 'timed out after ${attemptTimeout.inSeconds}s');
+          } else if (error is PlaybackSourceException) {
+            onFailure(source, error.message);
+          } else {
+            onFailure(source, _short(error.toString()));
+          }
+        }
+      }());
+    }
+
+    try {
+      return await completer.future;
+    } finally {
+      timer.cancel();
+      activeCancellers.removeWhere(cancellers.values.contains);
+    }
+  }
+
+  String _classify(String message) {
+    final String value = message.toLowerCase();
+    if (value.contains('timed out') || value.contains('timeout')) return 'timeout';
+    if (value.contains('cancelled')) return 'cancelled';
+    if (value.contains('rejects')) return 'probe_rejected';
+    if (value.contains('403') || value.contains('forbidden')) return 'http_403';
+    if (value.contains('404')) return 'http_404';
+    return 'source_error';
   }
 
   void _trimCache() {
@@ -214,6 +351,13 @@ class SourceManager {
   }
 
   String _short(String value) => value.length > 180 ? '${value.substring(0, 180)}…' : value;
+}
+
+class _RaceFailure implements Exception {
+  const _RaceFailure({required this.timedOut, required this.attempts});
+
+  final bool timedOut;
+  final List<SourceAttempt> attempts;
 }
 
 class _CachedResult {
