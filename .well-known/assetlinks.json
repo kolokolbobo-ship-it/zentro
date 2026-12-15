@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.zentro",
+      "sha256_cert_fingerprints": [
+        "1e:88:50:0c:22:a0:88:50:2f:42:f5:de:15:97:80:66:29:00:60:68:0d:52:ad:c2:05:ea:fd:b7:f8:d6:da:59"
+      ]
+    }
+  }
+]

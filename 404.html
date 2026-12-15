@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Zentro</title>
+<meta name="robots" content="noindex">
+<script>
+// GitHub Pages has no SPA fallback. Canonical share links look like
+// /share/<VIDEO_ID> (optionally under the repo prefix /<repo>/share/<id>);
+// forward them to share.html?id=<VIDEO_ID>, preserving any prefix.
+(function () {
+  var segments = window.location.pathname.split('/').filter(Boolean);
+  var idx = segments.indexOf('share');
+  var prefix = idx > 0 ? '/' + segments.slice(0, idx).join('/') + '/' : '/';
+  if (idx >= 0 && idx + 1 < segments.length) {
+    window.location.replace(prefix + 'share.html?id=' + encodeURIComponent(segments[idx + 1]));
+  } else {
+    window.location.replace(prefix);
+  }
+})();
+</script>
+</head>
+<body>
+<p>Переадресация… Если ничего не произошло, откройте <a href="./">главную страницу Zentro</a>.</p>
+</body>
+</html>

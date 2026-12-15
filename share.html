@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zentro Share — открыть видео</title>
+<meta name="description" content="Откройте это видео в приложении Zentro или установите Zentro, чтобы смотреть его.">
+<meta property="og:title" content="Zentro Share">
+<meta property="og:description" content="Открыть видео в Zentro.">
+<meta property="og:type" content="website">
+<link rel="icon" type="image/png" href="assets/appicon-256.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="share-wrap">
+  <a class="share-brand" href="./">
+    <img src="assets/logo-symbol.png" alt="" width="26" height="26">
+    <span>ZENTRO</span>
+  </a>
+
+  <div class="share-card" id="share-card">
+    <img class="share-thumb" id="share-thumb" alt="" hidden>
+    <h1 class="share-title" id="share-title">Открываем видео…</h1>
+    <p class="share-channel" id="share-channel"></p>
+    <p class="share-status" id="share-status"></p>
+    <div class="share-actions">
+      <a class="btn btn-primary" id="btn-open-app" href="#">Открыть в Zentro</a>
+      <a class="btn btn-ghost" id="btn-copy-link" href="#">Скопировать ссылку</a>
+      <a class="btn btn-ghost" href="./#download">Скачать Zentro</a>
+    </div>
+  </div>
+
+  <p class="share-status" style="margin-top:20px">
+    Если приложения нет, кнопка выше предложит установить его — видео по этой
+    ссылке откроется в Zentro после установки.
+  </p>
+</main>
+<script src="share.js"></script>
+</body>
+</html>
