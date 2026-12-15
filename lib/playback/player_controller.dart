@@ -1,0 +1,755 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import 'playback_models.dart';
+import 'source_manager.dart';
+
+/// Set from `main()` before `runApp` when the Android device channel reports
+/// an emulator. On emulators the default `vo=gpu` path fails to create an EGL
+/// context (`EGL_BAD_ATTRIBUTE` in logcat) and the video surface stays black
+/// while audio/position advance — see media-kit#1343. Emulator playback
+/// therefore uses `mediacodec_embed`, which renders straight into the
+/// Surface and never touches EGL/GL. Trade-off on that path: mpv cannot burn
+/// subtitles/filters into the video. Physical devices keep the default
+/// configuration untouched.
+bool androidEmulatorPlayback = false;
+
+VideoControllerConfiguration _videoControllerConfiguration() {
+  if (Platform.isAndroid && androidEmulatorPlayback) {
+    return const VideoControllerConfiguration(
+      vo: 'mediacodec_embed',
+      hwdec: 'mediacodec',
+    );
+  }
+  return const VideoControllerConfiguration();
+}
+
+/// Owns the libmpv player and maps its streams into a small, UI friendly
+/// snapshot. The widget layer never touches `media_kit` types.
+///
+/// One controller owns exactly one [Player] and one [VideoController]; loading
+/// a different video reuses them, which avoids leaking native decoders when the
+/// user moves between videos and into the mini player.
+class PlaybackController extends ChangeNotifier {
+  PlaybackController({required SourceManager sourceManager, bool autoplay = true})
+      : _sourceManager = sourceManager,
+        _autoplay = autoplay {
+    _player = Player();
+    _videoController = VideoController(
+      _player,
+      configuration: _videoControllerConfiguration(),
+    );
+    _bindStreams();
+  }
+
+  static const Map<String, String> _headers = <String, String>{
+    'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+    'Referer': 'https://www.youtube.com/',
+  };
+
+  final SourceManager _sourceManager;
+  final bool _autoplay;
+
+  late final Player _player;
+  late final VideoController _videoController;
+  final List<StreamSubscription<dynamic>> _subscriptions = <StreamSubscription<dynamic>>[];
+
+  String? _videoId;
+  bool _liveHint = false;
+  PlaybackSourceResult? _result;
+  bool _disposed = false;
+  int _generation = 0;
+
+  bool _loading = false;
+  bool _ready = false;
+  bool _playing = false;
+  bool _buffering = false;
+  bool _completed = false;
+  int _recoveryAttempts = 0;
+
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  Duration _buffered = Duration.zero;
+  double _volume = 100;
+  double _volumeBeforeMute = 100;
+  bool _muted = false;
+  double _rate = 1;
+  PlayerFit _fit = PlayerFit.contain;
+
+  List<PlaybackQuality> _qualities = const <PlaybackQuality>[];
+  List<PlaybackAudioTrack> _audioTracks = const <PlaybackAudioTrack>[];
+  List<PlaybackSubtitle> _subtitles = const <PlaybackSubtitle>[];
+  String? _selectedQualityId;
+  String? _selectedAudioId;
+  String? _selectedSubtitleId;
+
+  String? _errorMessage;
+  String? _errorDetail;
+  DateTime _lastPositionNotify = DateTime.fromMillisecondsSinceEpoch(0);
+
+  VideoController get videoController => _videoController;
+
+  String? get videoId => _videoId;
+
+  PlaybackSnapshot get snapshot => PlaybackSnapshot(
+        status: _status,
+        videoId: _videoId,
+        position: _position,
+        duration: _duration,
+        buffered: _buffered,
+        volume: _volume,
+        muted: _muted,
+        rate: _rate,
+        isLive: _result?.isLive ?? _liveHint,
+        qualities: _qualities,
+        selectedQualityId: _selectedQualityId,
+        audioTracks: _audioTracks,
+        selectedAudioId: _selectedAudioId,
+        subtitles: _subtitles,
+        selectedSubtitleId: _selectedSubtitleId,
+        fit: _fit,
+        sourceId: _result?.sourceId,
+        sourceLabel: _result?.sourceLabel,
+        errorMessage: _errorMessage,
+        errorDetail: _errorDetail,
+      );
+
+  PlaybackStatus get _status {
+    if (_errorMessage != null) return PlaybackStatus.error;
+    if (_loading || !_ready) return PlaybackStatus.loading;
+    if (_completed) return PlaybackStatus.ended;
+    if (_buffering) return PlaybackStatus.buffering;
+    return _playing ? PlaybackStatus.playing : PlaybackStatus.paused;
+  }
+
+  void _bindStreams() {
+    _subscriptions.addAll(<StreamSubscription<dynamic>>[
+      _player.stream.playing.listen((bool value) {
+        _playing = value;
+        if (value) {
+          _ready = true;
+          _completed = false;
+        }
+        _notify();
+      }),
+      _player.stream.completed.listen((bool value) {
+        if (_loading) return;
+        if (value) {
+          _completed = true;
+          _playing = false;
+          _position = _duration;
+        }
+        _notify();
+      }),
+      _player.stream.position.listen((Duration value) {
+        _position = value;
+        final DateTime now = DateTime.now();
+        if (now.difference(_lastPositionNotify) >= const Duration(milliseconds: 180)) {
+          _lastPositionNotify = now;
+          _notify();
+        }
+      }),
+      _player.stream.duration.listen((Duration value) {
+        if (value > Duration.zero) {
+          _duration = value;
+          _ready = true;
+        }
+        _notify();
+      }),
+      _player.stream.buffer.listen((Duration value) {
+        _buffered = value;
+        _notify();
+      }),
+      _player.stream.buffering.listen((bool value) {
+        _buffering = value;
+        _notify();
+      }),
+      _player.stream.volume.listen((double value) {
+        _volume = value.clamp(0, 100).toDouble();
+        if (_volume > 0) _muted = false;
+        _notify();
+      }),
+      _player.stream.rate.listen((double value) {
+        _rate = value;
+        _notify();
+      }),
+      _player.stream.error.listen(_onEngineError),
+    ]);
+  }
+
+  /// Resolves and opens [videoId]. Safe to call again when the user navigates
+  /// between videos; the previous stream is stopped first.
+  Future<void> load(
+    String videoId, {
+    bool live = false,
+    bool force = false,
+    Duration startAt = Duration.zero,
+  }) async {
+    if (_videoId == videoId &&
+        _result != null &&
+        !force &&
+        _errorMessage == null &&
+        _liveHint == live) {
+      return;
+    }
+    final int generation = ++_generation;
+    _videoId = videoId;
+    _liveHint = live;
+    _result = null;
+    _errorMessage = null;
+    _errorDetail = null;
+    _recoveryAttempts = 0;
+    _loading = true;
+    _ready = false;
+    _playing = false;
+    _buffering = false;
+    _completed = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _buffered = Duration.zero;
+    _qualities = const <PlaybackQuality>[];
+    _audioTracks = const <PlaybackAudioTrack>[];
+    _subtitles = const <PlaybackSubtitle>[];
+    _selectedQualityId = null;
+    _selectedAudioId = null;
+    _selectedSubtitleId = null;
+    _notify();
+
+    try {
+      await _player.pause();
+      await _player.stop();
+      final PlaybackSourceResult result =
+          await _sourceManager.resolve(videoId, live: live, force: force);
+      if (_disposed || generation != _generation) return;
+      _applyResult(result);
+      await _open(generation: generation, startAt: startAt, autoplay: _autoplay);
+    } catch (error) {
+      if (_disposed || generation != _generation) return;
+      _fail(error);
+    }
+  }
+
+  /// Opens a downloaded file from private storage, bypassing all sources.
+  /// [audioPath] is used when the download stored video and audio separately.
+  Future<void> loadLocalFile(
+    String videoId,
+    String videoPath, {
+    String? audioPath,
+    Duration startAt = Duration.zero,
+  }) async {
+    final int generation = ++_generation;
+    _videoId = videoId;
+    _liveHint = false;
+    _errorMessage = null;
+    _errorDetail = null;
+    _recoveryAttempts = 0;
+    _loading = true;
+    _ready = false;
+    _playing = false;
+    _buffering = false;
+    _completed = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _buffered = Duration.zero;
+    _qualities = const <PlaybackQuality>[];
+    _audioTracks = const <PlaybackAudioTrack>[];
+    _subtitles = const <PlaybackSubtitle>[];
+    _selectedQualityId = null;
+    _selectedAudioId = null;
+    _selectedSubtitleId = null;
+    _notify();
+
+    try {
+      await _player.pause();
+      await _player.stop();
+      if (_disposed || generation != _generation) return;
+      final String videoUri = Uri.file(videoPath).toString();
+      _applyResult(
+        PlaybackSourceResult(
+          sourceId: 'local',
+          sourceLabel: 'Downloaded',
+          videoUrl: videoUri,
+          qualities: <PlaybackQuality>[
+            PlaybackQuality(
+              id: 'local',
+              label: 'Downloaded',
+              height: 0,
+              url: videoUri,
+              hasAudio: audioPath == null,
+            ),
+          ],
+          audioTracks: audioPath == null
+              ? const <PlaybackAudioTrack>[]
+              : <PlaybackAudioTrack>[
+                  PlaybackAudioTrack(
+                    id: 'local-audio',
+                    label: 'Audio',
+                    url: Uri.file(audioPath).toString(),
+                    isDefault: true,
+                  ),
+                ],
+        ),
+      );
+      await _open(generation: generation, startAt: startAt, autoplay: _autoplay);
+    } catch (error) {
+      if (_disposed || generation != _generation) return;
+      _fail(error);
+    }
+  }
+
+  void _applyResult(PlaybackSourceResult result) {
+    _result = result;
+    _qualities = result.qualities;
+    _audioTracks = result.audioTracks;
+    _subtitles = result.subtitles;
+    _selectedQualityId = result.bestQuality?.id;
+    _selectedAudioId = null;
+    _selectedSubtitleId = null;
+    _duration = Duration.zero;
+    _position = Duration.zero;
+    _completed = false;
+  }
+
+  Future<void> _open({
+    required int generation,
+    required Duration startAt,
+    required bool autoplay,
+  }) async {
+    final PlaybackSourceResult? result = _result;
+    if (result == null) return;
+
+    _loading = true;
+    _ready = false;
+    _completed = false;
+    _errorMessage = null;
+    _errorDetail = null;
+    _notify();
+
+    final PlaybackQuality? quality = _selectedQuality;
+    final String url = quality?.url ?? result.videoUrl;
+    try {
+      await _player.open(Media(url, httpHeaders: _headers), play: false);
+      if (_disposed || generation != _generation) return;
+
+      await _applyAudioTrack(quality, wait: true);
+      await _applySubtitle();
+      if (startAt > Duration.zero) {
+        await _player.seek(startAt);
+        _position = startAt;
+      }
+      await _player.setRate(_rate);
+      await _player.setVolume(_muted ? 0 : _volume);
+      if (_disposed || generation != _generation) return;
+
+      _ready = true;
+      _loading = false;
+      _notify();
+      if (autoplay) await _player.play();
+    } catch (error) {
+      if (_disposed || generation != _generation) return;
+      // Let the caller decide: load() shows the error, _recover() moves on
+      // to the next source instead of surfacing a dead stream URL.
+      rethrow;
+    }
+  }
+
+  Future<void> _applyAudioTrack(PlaybackQuality? quality, {required bool wait}) async {
+    final PlaybackSourceResult? result = _result;
+    if (result == null) return;
+
+    if (_selectedAudioId == 'off') {
+      await _player.setAudioTrack(AudioTrack.no());
+      return;
+    }
+
+    final PlaybackAudioTrack? explicit = _selectedAudioTrack;
+    if (explicit != null) {
+      if (wait) {
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      }
+      await _player.setAudioTrack(AudioTrack.uri(explicit.url, title: explicit.label));
+      return;
+    }
+
+    if (quality != null && quality.hasAudio) {
+      await _player.setAudioTrack(AudioTrack.auto());
+      return;
+    }
+
+    final PlaybackAudioTrack? fallback = result.defaultAudioTrack;
+    if (fallback == null) return;
+    if (wait) {
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    await _player.setAudioTrack(AudioTrack.uri(fallback.url, title: fallback.label));
+  }
+
+  Future<void> _applySubtitle() async {
+    final PlaybackSubtitle? subtitle = _selectedSubtitle;
+    if (subtitle == null) {
+      await _player.setSubtitleTrack(SubtitleTrack.no());
+    } else {
+      await _player.setSubtitleTrack(SubtitleTrack.uri(subtitle.url, title: subtitle.label));
+    }
+  }
+
+  PlaybackQuality? get _selectedQuality {
+    for (final PlaybackQuality quality in _qualities) {
+      if (quality.id == _selectedQualityId) return quality;
+    }
+    return _qualities.isEmpty ? null : _qualities.first;
+  }
+
+  PlaybackAudioTrack? get _selectedAudioTrack {
+    for (final PlaybackAudioTrack track in _audioTracks) {
+      if (track.id == _selectedAudioId) return track;
+    }
+    return null;
+  }
+
+  PlaybackSubtitle? get _selectedSubtitle {
+    for (final PlaybackSubtitle track in _subtitles) {
+      if (track.id == _selectedSubtitleId) return track;
+    }
+    return null;
+  }
+
+  /// Switches quality without creating a new Player. Position and play state
+  /// are preserved.
+  Future<void> selectQuality(String qualityId) async {
+    if (qualityId == _selectedQualityId) return;
+    PlaybackQuality? next;
+    for (final PlaybackQuality quality in _qualities) {
+      if (quality.id == qualityId) {
+        next = quality;
+        break;
+      }
+    }
+    if (next == null) return;
+    final int generation = ++_generation;
+    final Duration position = _position;
+    final bool wasPlaying = _playing;
+    _selectedQualityId = qualityId;
+    await _open(generation: generation, startAt: position, autoplay: wasPlaying);
+  }
+
+  /// `null` means automatic, `'off'` disables audio, any other value selects an
+  /// explicit audio track from the current source.
+  Future<void> selectAudio(String? audioId) async {
+    _selectedAudioId = audioId;
+    _notify();
+    try {
+      await _applyAudioTrack(_selectedQuality, wait: false);
+    } catch (error) {
+      _errorDetail = error.toString();
+      _notify();
+    }
+  }
+
+  /// `null` turns subtitles off.
+  Future<void> selectSubtitle(String? subtitleId) async {
+    _selectedSubtitleId = subtitleId;
+    _notify();
+    try {
+      await _applySubtitle();
+    } catch (error) {
+      _errorDetail = error.toString();
+      _notify();
+    }
+  }
+
+  void setFit(PlayerFit fit) {
+    if (_fit == fit) return;
+    _fit = fit;
+    _notify();
+  }
+
+  void cycleFit() {
+    const List<PlayerFit> order = <PlayerFit>[PlayerFit.contain, PlayerFit.cover, PlayerFit.fill];
+    setFit(order[(order.indexOf(_fit) + 1) % order.length]);
+  }
+
+  Future<void> togglePlay() async {
+    if (_completed) {
+      await _player.seek(Duration.zero);
+      _completed = false;
+      await _player.play();
+      return;
+    }
+    await _player.playOrPause();
+  }
+
+  Future<void> play() => _player.play();
+
+  Future<void> pause() => _player.pause();
+
+  Future<void> seek(Duration position) async {
+    Duration next = position;
+    if (next < Duration.zero) next = Duration.zero;
+    if (_duration > Duration.zero && next > _duration) next = _duration;
+    _position = next;
+    _completed = false;
+    _notify();
+    await _player.seek(next);
+  }
+
+  Future<void> seekBy(Duration delta) => seek(_position + delta);
+
+  Future<void> setVolume(double volume) async {
+    final double next = volume.clamp(0, 100).toDouble();
+    if (next > 0) {
+      _muted = false;
+      _volumeBeforeMute = next;
+    }
+    _volume = next;
+    _notify();
+    await _player.setVolume(next);
+  }
+
+  Future<void> setMuted(bool muted) async {
+    if (muted == _muted) return;
+    if (muted) {
+      _volumeBeforeMute = _volume > 0 ? _volume : _volumeBeforeMute;
+      _muted = true;
+      _volume = 0;
+      _notify();
+      await _player.setVolume(0);
+    } else {
+      _muted = false;
+      _volume = _volumeBeforeMute <= 0 ? 60 : _volumeBeforeMute;
+      _notify();
+      await _player.setVolume(_volume);
+    }
+  }
+
+  Future<void> setRate(double rate) async {
+    final double next = rate.clamp(0.25, 4).toDouble();
+    _rate = next;
+    _notify();
+    await _player.setRate(next);
+  }
+
+  /// Re-resolves the current video, ignoring cache and cooldowns.
+  Future<void> retry() async {
+    final String? id = _videoId;
+    if (id == null) return;
+    await load(id, live: _liveHint, force: true, startAt: _position);
+  }
+
+  /// Stops playback and forgets the current video (mini player close).
+  Future<void> stopAndClear() async {
+    _generation++;
+    _videoId = null;
+    _result = null;
+    _errorMessage = null;
+    _errorDetail = null;
+    _recoveryAttempts = 0;
+    _loading = false;
+    _ready = false;
+    _playing = false;
+    _buffering = false;
+    _completed = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _buffered = Duration.zero;
+    _qualities = const <PlaybackQuality>[];
+    _audioTracks = const <PlaybackAudioTrack>[];
+    _subtitles = const <PlaybackSubtitle>[];
+    _selectedQualityId = null;
+    _selectedAudioId = null;
+    _selectedSubtitleId = null;
+    _notify();
+    await _player.stop();
+  }
+
+  void _onEngineError(String message) {
+    if (_disposed || message.trim().isEmpty) return;
+    final String? current = _videoId;
+    if (current == null) return;
+    // A stream URL that mpv cannot open (403 from a dead instance, expired
+    // token, unreachable edge) must not end playback: report the source and
+    // re-resolve through the next one, up to three recoveries per load.
+    if (_result != null && _recoveryAttempts < 3) {
+      _recoveryAttempts++;
+      final Duration position = _position;
+      final bool wasPlaying = _playing;
+      _sourceManager.reportEngineFailure(_result!.sourceId);
+      _loading = true;
+      _ready = false;
+      _errorMessage = null;
+      _errorDetail = null;
+      _notify();
+      unawaited(_recover(current, position, wasPlaying));
+      return;
+    }
+    _errorMessage = _friendlyError(message);
+    _errorDetail = message;
+    _loading = false;
+    _ready = false;
+    _notify();
+  }
+
+  Future<void> _recover(String videoId, Duration position, bool wasPlaying) async {
+    while (!_disposed) {
+      final int generation = ++_generation;
+      try {
+        final PlaybackSourceResult result =
+            await _sourceManager.resolve(videoId, live: _liveHint, force: true);
+        if (_disposed || generation != _generation) return;
+        _applyResult(result);
+        await _open(generation: generation, startAt: position, autoplay: wasPlaying);
+        return;
+      } catch (error) {
+        if (_disposed || generation != _generation) return;
+        final String? failedSource = _result?.sourceId;
+        if (failedSource != null) _sourceManager.reportEngineFailure(failedSource);
+        if (_recoveryAttempts >= 3) {
+          _fail(error);
+          return;
+        }
+        _recoveryAttempts++;
+        _errorMessage = null;
+        _errorDetail = null;
+        _loading = true;
+        _notify();
+      }
+    }
+  }
+
+  void _fail(Object error) {
+    _loading = false;
+    _ready = false;
+    if (error is PlaybackException) {
+      _errorMessage = error.message;
+      _errorDetail = error.detail;
+    } else if (error is PlaybackSourceException) {
+      _errorMessage = 'This source could not provide a stream.';
+      _errorDetail = error.message;
+    } else {
+      _errorMessage = 'Playback could not start.';
+      _errorDetail = error.toString();
+    }
+    _notify();
+  }
+
+  String _friendlyError(String message) {
+    final String value = message.toLowerCase();
+    if (value.contains('403') || value.contains('forbidden')) {
+      return 'The stream was rejected by the server. Try another source.';
+    }
+    if (value.contains('404')) return 'The stream is no longer available.';
+    if (value.contains('timed out') || value.contains('timeout')) {
+      return 'The stream timed out. Check the connection and try again.';
+    }
+    return 'Playback failed.';
+  }
+
+  void _notify() {
+    if (_disposed) return;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _generation++;
+    for (final StreamSubscription<dynamic> subscription in _subscriptions) {
+      unawaited(subscription.cancel());
+    }
+    _subscriptions.clear();
+    unawaited(_player.dispose());
+    super.dispose();
+  }
+}
+
+/// Immutable view of the controller for the widget layer.
+@immutable
+class PlaybackSnapshot {
+  const PlaybackSnapshot({
+    required this.status,
+    required this.position,
+    required this.duration,
+    required this.buffered,
+    required this.volume,
+    required this.muted,
+    required this.rate,
+    required this.isLive,
+    required this.qualities,
+    required this.audioTracks,
+    required this.subtitles,
+    required this.fit,
+    this.videoId,
+    this.selectedQualityId,
+    this.selectedAudioId,
+    this.selectedSubtitleId,
+    this.sourceId,
+    this.sourceLabel,
+    this.errorMessage,
+    this.errorDetail,
+  });
+
+  final PlaybackStatus status;
+  final String? videoId;
+  final Duration position;
+  final Duration duration;
+  final Duration buffered;
+  final double volume;
+  final bool muted;
+  final double rate;
+  final bool isLive;
+  final List<PlaybackQuality> qualities;
+  final String? selectedQualityId;
+  final List<PlaybackAudioTrack> audioTracks;
+  final String? selectedAudioId;
+  final List<PlaybackSubtitle> subtitles;
+  final String? selectedSubtitleId;
+  final PlayerFit fit;
+  final String? sourceId;
+  final String? sourceLabel;
+  final String? errorMessage;
+  final String? errorDetail;
+
+  bool get isPlaying => status == PlaybackStatus.playing;
+  bool get isLoading => status == PlaybackStatus.loading || status == PlaybackStatus.buffering;
+  bool get isBuffering => status == PlaybackStatus.buffering;
+  bool get hasError => status == PlaybackStatus.error;
+  bool get isEnded => status == PlaybackStatus.ended;
+  bool get hasEnded => isEnded;
+
+  double get progress {
+    if (duration <= Duration.zero) return 0;
+    return (position.inMilliseconds / duration.inMilliseconds).clamp(0, 1).toDouble();
+  }
+
+  double get bufferedProgress {
+    if (duration <= Duration.zero) return 0;
+    return (buffered.inMilliseconds / duration.inMilliseconds).clamp(0, 1).toDouble();
+  }
+
+  PlaybackQuality? get selectedQuality {
+    for (final PlaybackQuality quality in qualities) {
+      if (quality.id == selectedQualityId) return quality;
+    }
+    return qualities.isEmpty ? null : qualities.first;
+  }
+
+  PlaybackSubtitle? get selectedSubtitle {
+    for (final PlaybackSubtitle subtitle in subtitles) {
+      if (subtitle.id == selectedSubtitleId) return subtitle;
+    }
+    return null;
+  }
+
+  String get qualityLabel {
+    final PlaybackQuality? quality = selectedQuality;
+    if (quality == null) return isLive ? 'Live' : 'Auto';
+    return quality.label;
+  }
+
+  String get speedLabel => rate == 1 ? '1x' : '${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}x';
+}

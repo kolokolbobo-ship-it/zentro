@@ -1,0 +1,83 @@
+name: zentro
+description: "Zentro - a local-first video app for Windows and Android."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  material_ui: ^1.13.0
+  flutter_riverpod: 2.6.1
+  go_router: ^18.2.0
+  dio: ^5.11.1
+  sqflite: ^2.4.7
+  sqflite_common_ffi: ^2.4.8
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  ffi: ^2.1.4
+  cached_network_image: ^4.1.1
+  intl: ^0.20.3
+  url_launcher: ^6.3.3
+  file_picker: ^13.6.1
+  window_manager: ^0.7.2
+  # Playback engine ported from GasTube's technical approach (see NOTICE).
+  media_kit: ^1.1.10
+  media_kit_video: 1.3.1
+  media_kit_libs_video: ^1.0.4
+  youtube_explode_dart: ^3.0.5
+  screen_brightness: ^2.1.7
+  collection: ^1.19.1
+  uuid: ^4.7.0
+  crypto: ^3.0.8
+  connectivity_plus: ^7.3.2
+  package_info_plus: ^10.2.2
+  wakelock_plus: ^1.8.2
+  win32: ^6.4.0
+  qr_flutter: ^4.1.0
+  share_plus: ^13.3.1
+  app_links: ^7.2.2
+  audio_service: ^0.18.19
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+# Local patch of audio_service (see third_party/audio_service): fixes its
+# FlutterEngine check which false-positives on Flutter 3.50 and breaks
+# AudioService.init entirely.
+dependency_overrides:
+  audio_service:
+    path: third_party/audio_service
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/branding/
+    - assets/branding/concepts/
+  fonts:
+    - family: Manrope
+      fonts:
+        - asset: assets/fonts/Manrope-Variable.ttf
+    - family: Sora
+      fonts:
+        - asset: assets/fonts/Sora-Variable.ttf
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: false
+  image_path: "assets/branding/zentro-appicon-1024.png"
+  adaptive_icon_background: "#0B0E14"
+  adaptive_icon_foreground: "assets/branding/zentro-adaptive-foreground-1024.png"
+  adaptive_icon_monochrome: "assets/branding/zentro-adaptive-monochrome-1024.png"
+  min_sdk_android: 29
+  windows:
+    generate: true
+    image_path: "assets/branding/zentro-appicon-256.png"
+    icon_size: 256

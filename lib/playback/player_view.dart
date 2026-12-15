@@ -1,0 +1,1251 @@
+﻿import 'dart:async';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
+import 'package:media_kit_video/media_kit_video.dart';
+import 'package:screen_brightness/screen_brightness.dart';
+
+import '../../core/constants.dart';
+import '../../core/formatters.dart';
+import '../../design/tokens.dart';
+import '../playback/playback_models.dart';
+import '../playback/player_controller.dart';
+
+/// Zentro's player surface. It renders the MediaKit video texture and a fully
+/// custom control layer built from Zentro's tokens; no media_kit controls or
+/// embedded web players are used. In picture-in-picture (`pip`) only the
+/// video texture is shown â€” all controls and gestures are disabled.
+class PlayerView extends StatefulWidget {
+  const PlayerView({
+    super.key,
+    required this.controller,
+    required this.fullscreen,
+    required this.onToggleFullscreen,
+    required this.onRetry,
+    this.pip = false,
+    this.title,
+  });
+
+  final PlaybackController controller;
+  final bool fullscreen;
+  final VoidCallback onToggleFullscreen;
+  final VoidCallback onRetry;
+  final bool pip;
+  final String? title;
+
+  @override
+  State<PlayerView> createState() => _PlayerViewState();
+}
+
+class _PlayerViewState extends State<PlayerView> {
+  bool _controlsVisible = true;
+  bool _lastPlaying = false;
+  Timer? _hideTimer;
+  Timer? _feedbackTimer;
+
+  bool _draggingSeek = false;
+  double _dragSeconds = 0;
+  double _dragStartVolume = 100;
+  double _dragStartBrightness = 1;
+  double _brightness = 1;
+  bool _brightnessTouched = false;
+  bool _verticalBrightness = false;
+  String? _feedbackText;
+  IconData _feedbackIcon = Icons.play_arrow_rounded;
+  DateTime _lastScroll = DateTime.fromMillisecondsSinceEpoch(0);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerUpdate);
+    _lastPlaying = widget.controller.snapshot.isPlaying;
+    if (_lastPlaying) _scheduleHide();
+    if (isAndroid) {
+      ScreenBrightness().application.then((double value) {
+        if (mounted) _brightness = value;
+      }).catchError((Object _) {});
+    }
+  }
+
+  @override
+  void dispose() {
+    _hideTimer?.cancel();
+    _feedbackTimer?.cancel();
+    widget.controller.removeListener(_onControllerUpdate);
+    if (_brightnessTouched) {
+      unawaited(ScreenBrightness().resetApplicationScreenBrightness().catchError((Object _) {}));
+    }
+    super.dispose();
+  }
+
+  void _onControllerUpdate() {
+    if (!mounted) return;
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    final bool playing = snapshot.isPlaying;
+    if (playing != _lastPlaying) {
+      _lastPlaying = playing;
+      if (playing) {
+        _scheduleHide();
+      } else {
+        _hideTimer?.cancel();
+      }
+    }
+    if (snapshot.hasError) _hideTimer?.cancel();
+    // Rebuild for every controller notification: position, buffering and
+    // selection changes all have to be reflected in the overlay.
+    setState(() {
+      if (!playing || snapshot.hasError) _controlsVisible = true;
+    });
+  }
+
+  void _scheduleHide() {
+    _hideTimer?.cancel();
+    if (_draggingSeek) return;
+    _hideTimer = Timer(const Duration(seconds: 3), () {
+      if (!mounted || !widget.controller.snapshot.isPlaying) return;
+      if (_feedbackText != null) {
+        _scheduleHide();
+        return;
+      }
+      setState(() => _controlsVisible = false);
+    });
+  }
+
+  void _showControls() {
+    if (!_controlsVisible) setState(() => _controlsVisible = true);
+    _scheduleHide();
+  }
+
+  void _toggleControls() {
+    setState(() => _controlsVisible = !_controlsVisible);
+    if (_controlsVisible) _scheduleHide();
+  }
+
+  void _feedback(String text, IconData icon) {
+    _feedbackTimer?.cancel();
+    setState(() {
+      _feedbackText = text;
+      _feedbackIcon = icon;
+    });
+    _feedbackTimer = Timer(const Duration(milliseconds: 720), () {
+      if (mounted) setState(() => _feedbackText = null);
+    });
+  }
+
+  void _doubleTap(TapDownDetails details, double width) {
+    final double dx = details.localPosition.dx;
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    if (snapshot.isLive) return;
+    if (dx < width * 0.36) {
+      unawaited(widget.controller.seekBy(const Duration(seconds: -10)));
+      _feedback('âˆ’10 s', Icons.replay_10_rounded);
+    } else if (dx > width * 0.64) {
+      unawaited(widget.controller.seekBy(const Duration(seconds: 10)));
+      _feedback('+10 s', Icons.forward_10_rounded);
+    } else {
+      widget.onToggleFullscreen();
+    }
+  }
+
+  void _onHorizontalDragStart(DragStartDetails details) {
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    if (snapshot.isLive) return;
+    _hideTimer?.cancel();
+    setState(() {
+      _draggingSeek = true;
+      _dragSeconds = snapshot.position.inMilliseconds / 1000;
+    });
+  }
+
+  void _onHorizontalDragUpdate(DragUpdateDetails details, double width) {
+    if (!_draggingSeek) return;
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    final double total = snapshot.duration.inMilliseconds / 1000;
+    if (total <= 0) return;
+    setState(() {
+      _dragSeconds = (_dragSeconds + details.delta.dx / width * total).clamp(0, total).toDouble();
+    });
+  }
+
+  void _onHorizontalDragEnd(DragEndDetails details) {
+    if (!_draggingSeek) return;
+    final double seconds = _dragSeconds;
+    setState(() => _draggingSeek = false);
+    unawaited(widget.controller.seek(Duration(milliseconds: (seconds * 1000).round())));
+    _scheduleHide();
+  }
+
+  void _onVerticalDragStart(DragStartDetails details, double width) {
+    _hideTimer?.cancel();
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    _dragStartVolume = snapshot.muted ? 0 : snapshot.volume;
+    _dragStartBrightness = _brightness;
+    _verticalBrightness = isAndroid && details.localPosition.dx < width / 2;
+  }
+
+  void _onVerticalDragUpdate(DragUpdateDetails details, double height) {
+    final double delta = -details.delta.dy / height;
+    if (_verticalBrightness) {
+      final double next = (_dragStartBrightness + delta).clamp(0.05, 1).toDouble();
+      _dragStartBrightness = next;
+      _brightness = next;
+      _brightnessTouched = true;
+      unawaited(ScreenBrightness().setApplicationScreenBrightness(next).catchError((Object _) {}));
+      _feedback('Brightness ${(next * 100).round()}%', next < 0.5 ? Icons.brightness_5_rounded : Icons.brightness_6_rounded);
+      return;
+    }
+    final double next = (_dragStartVolume + delta * 100).clamp(0, 100).toDouble();
+    _dragStartVolume = next;
+    unawaited(widget.controller.setVolume(next));
+    _feedback('Volume ${next.round()}%', _volumeIcon(next, false));
+  }
+
+  void _onVerticalDragEnd(DragEndDetails details) {
+    _durationFeedback();
+    _scheduleHide();
+  }
+
+  void _durationFeedback() {
+    _feedbackTimer?.cancel();
+    _feedbackTimer = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _feedbackText = null);
+    });
+  }
+
+  void _onScroll(PointerScrollEvent event) {
+    final DateTime now = DateTime.now();
+    if (now.difference(_lastScroll).inMilliseconds < 120) return;
+    _lastScroll = now;
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    final double next = (snapshot.volume - event.scrollDelta.dy.sign * 5).clamp(0, 100).toDouble();
+    unawaited(widget.controller.setVolume(next));
+    _feedback('Volume ${next.round()}%', _volumeIcon(next, false));
+  }
+
+  IconData _volumeIcon(double volume, bool muted) {
+    if (muted || volume <= 0) return Icons.volume_off_rounded;
+    if (volume < 50) return Icons.volume_down_rounded;
+    return Icons.volume_up_rounded;
+  }
+
+  Future<void> _openSettings() async {
+    _hideTimer?.cancel();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black54,
+      builder: (BuildContext context) => _PlayerSettingsSheet(controller: widget.controller),
+    );
+    if (!mounted) return;
+    _showControls();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double width = constraints.maxWidth;
+        final double height = constraints.maxHeight;
+        final bool compact = width < 640;
+        final PlaybackSnapshot snapshot = widget.controller.snapshot;
+
+        if (widget.pip) {
+          return ColoredBox(
+            color: Colors.black,
+            child: Video(
+              controller: widget.controller.videoController,
+              controls: NoVideoControls,
+              fit: _boxFit(snapshot.fit),
+              fill: Colors.black,
+              wakelock: false,
+            ),
+          );
+        }
+
+        return ColoredBox(
+          color: Colors.black,
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              Center(
+                child: Video(
+                  controller: widget.controller.videoController,
+                  controls: NoVideoControls,
+                  fit: _boxFit(snapshot.fit),
+                  fill: Colors.black,
+                  wakelock: true,
+                  subtitleViewConfiguration: const SubtitleViewConfiguration(
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
+                      shadows: <Shadow>[Shadow(blurRadius: 8, color: Colors.black87)],
+                    ),
+                    textAlign: TextAlign.center,
+                    padding: EdgeInsets.fromLTRB(24, 24, 24, 28),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: MouseRegion(
+                  onHover: (PointerHoverEvent _) {
+                    if (!_controlsVisible) {
+                      _showControls();
+                    }
+                  },
+                  child: Listener(
+                    onPointerSignal: (PointerSignalEvent event) {
+                      if (event is PointerScrollEvent) _onScroll(event);
+                    },
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _toggleControls,
+                      onDoubleTapDown: (TapDownDetails details) => _doubleTap(details, width),
+                      onHorizontalDragStart: _onHorizontalDragStart,
+                      onHorizontalDragUpdate: (DragUpdateDetails details) =>
+                          _onHorizontalDragUpdate(details, width),
+                      onHorizontalDragEnd: _onHorizontalDragEnd,
+                      onVerticalDragStart: (DragStartDetails details) =>
+                          _onVerticalDragStart(details, width),
+                      onVerticalDragUpdate: (DragUpdateDetails details) =>
+                          _onVerticalDragUpdate(details, height),
+                      onVerticalDragEnd: _onVerticalDragEnd,
+                      child: const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+              _buildStandardOverlay(snapshot, compact: compact),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStandardOverlay(PlaybackSnapshot snapshot, {required bool compact}) {
+    if (snapshot.hasError) {
+      return _PlayerError(
+        snapshot: snapshot,
+        compact: false,
+        onRetry: widget.onRetry,
+      );
+    }
+
+    final double seconds = _draggingSeek
+        ? _dragSeconds
+        : snapshot.position.inMilliseconds / 1000;
+    final double total = snapshot.duration.inMilliseconds / 1000;
+    final double max = total > 0 ? total : 1;
+    final double value = seconds.clamp(0, max).toDouble();
+
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        if (snapshot.isLoading)
+          const Center(
+            child: SizedBox.square(
+              dimension: 38,
+              child: CircularProgressIndicator(strokeWidth: 2.6, color: Colors.white),
+            ),
+          ),
+        if (snapshot.isEnded)
+          Center(
+            child: _RoundButton(
+              icon: Icons.replay_rounded,
+              size: 66,
+              tooltip: 'Replay',
+              onTap: () => unawaited(widget.controller.togglePlay()),
+            ),
+          )
+        else if (!snapshot.isPlaying && !snapshot.isLoading && _controlsVisible)
+          Center(
+            child: _RoundButton(
+              icon: Icons.play_arrow_rounded,
+              size: 66,
+              tooltip: 'Play (Space)',
+              onTap: () => unawaited(widget.controller.play()),
+            ),
+          ),
+        if (snapshot.isLive)
+          Positioned(
+            top: widget.fullscreen ? 92 : 12,
+            right: ZSpace.md,
+            child: const _LiveBadge(),
+          ),
+        AnimatedOpacity(
+          opacity: _controlsVisible ? 1 : 0,
+          duration: ZMotion.fast,
+          curve: Curves.easeOutCubic,
+          child: IgnorePointer(
+            ignoring: !_controlsVisible,
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                if (widget.fullscreen)
+                  _TopBar(
+                    title: widget.title ?? '',
+                    onExit: widget.onToggleFullscreen,
+                  ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _BottomBar(
+                    controller: widget.controller,
+                    snapshot: snapshot,
+                    compact: compact,
+                    fullscreen: widget.fullscreen,
+                    value: value,
+                    max: max,
+                    seconds: seconds,
+                    dragging: _draggingSeek,
+                    onSeekStart: () {
+                      _hideTimer?.cancel();
+                      setState(() {
+                        _draggingSeek = true;
+                        _dragSeconds = value;
+                      });
+                    },
+                    onSeekChanged: (double next) => setState(() => _dragSeconds = next),
+                    onSeekEnd: (double next) {
+                      setState(() => _draggingSeek = false);
+                      unawaited(widget.controller.seek(Duration(milliseconds: (next * 1000).round())));
+                      _scheduleHide();
+                    },
+                    onOpenSettings: _openSettings,
+                    onToggleFullscreen: widget.onToggleFullscreen,
+                    onSeekRelative: (int delta) =>
+                        unawaited(widget.controller.seekBy(Duration(seconds: delta))),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (_draggingSeek)
+          Center(
+            child: _FeedbackChip(
+              icon: Icons.fast_forward_rounded,
+              text:
+                  '${formatClock(Duration(milliseconds: (seconds * 1000).round()))} / ${formatClock(Duration(milliseconds: (total * 1000).round()))}',
+            ),
+          )
+        else if (_feedbackText != null)
+          Center(child: _FeedbackChip(text: _feedbackText!, icon: _feedbackIcon)),
+      ],
+    );
+  }
+
+  BoxFit _boxFit(PlayerFit fit) {
+    return switch (fit) {
+      PlayerFit.contain => BoxFit.contain,
+      PlayerFit.cover => BoxFit.cover,
+      PlayerFit.fill => BoxFit.fill,
+    };
+  }
+}
+
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.title, required this.onExit});
+
+  final String title;
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      child: Container(
+        padding: EdgeInsets.fromLTRB(ZSpace.md, ZSpace.sm + MediaQuery.paddingOf(context).top, ZSpace.md, ZSpace.xl),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[Color(0xCC000000), Colors.transparent],
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            _GlassIconButton(
+              icon: Icons.arrow_back_rounded,
+              tooltip: 'Exit fullscreen (Esc)',
+              onTap: onExit,
+            ),
+            const SizedBox(width: ZSpace.sm),
+            Expanded(
+              child: Text(
+                title.isEmpty ? 'Now playing' : title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({
+    required this.controller,
+    required this.snapshot,
+    required this.compact,
+    required this.fullscreen,
+    required this.value,
+    required this.max,
+    required this.seconds,
+    required this.dragging,
+    required this.onSeekStart,
+    required this.onSeekChanged,
+    required this.onSeekEnd,
+    required this.onOpenSettings,
+    required this.onToggleFullscreen,
+    required this.onSeekRelative,
+  });
+
+  final PlaybackController controller;
+  final PlaybackSnapshot snapshot;
+  final bool compact;
+  final bool fullscreen;
+  final double value;
+  final double max;
+  final double seconds;
+  final bool dragging;
+  final VoidCallback onSeekStart;
+  final ValueChanged<double> onSeekChanged;
+  final ValueChanged<double> onSeekEnd;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onToggleFullscreen;
+  final ValueChanged<int> onSeekRelative;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasSubtitles = snapshot.subtitles.isNotEmpty;
+    final String time = formatClock(Duration(milliseconds: (seconds * 1000).round()));
+    final String total = snapshot.isLive
+        ? 'LIVE'
+        : formatClock(Duration(milliseconds: (max * 1000).round()));
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(
+        compact ? ZSpace.xs : ZSpace.md,
+        ZSpace.xl,
+        compact ? ZSpace.xs : ZSpace.md,
+        (fullscreen ? ZSpace.lg : ZSpace.xs) + MediaQuery.paddingOf(context).bottom,
+      ),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Colors.transparent, Color(0xE6000000)],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (!snapshot.isLive)
+            Row(
+              children: <Widget>[
+                Text(
+                  time,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: ZScheme.of(context).accentStrong,
+                      secondaryActiveTrackColor: Colors.white38,
+                      inactiveTrackColor: Colors.white24,
+                      thumbColor: Colors.white,
+                      overlayColor: Colors.white24,
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                      overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+                    ),
+                    child: Slider(
+                      value: value,
+                      max: max,
+                      secondaryTrackValue: (snapshot.bufferedProgress * max).clamp(0, max).toDouble(),
+                      onChangeStart: (_) => onSeekStart(),
+                      onChanged: onSeekChanged,
+                      onChangeEnd: onSeekEnd,
+                    ),
+                  ),
+                ),
+                Text(
+                  total,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ],
+            )
+          else
+            Row(
+              children: <Widget>[
+                const _LiveBadge(),
+                const Spacer(),
+                Text(
+                  time,
+                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          Row(
+            children: <Widget>[
+              _FlatIconButton(
+                icon: snapshot.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                tooltip: snapshot.isPlaying ? 'Pause (Space)' : 'Play (Space)',
+                onTap: () => unawaited(controller.togglePlay()),
+                large: true,
+              ),
+              if (!compact)
+                _FlatIconButton(
+                  icon: Icons.replay_10_rounded,
+                  tooltip: 'Back 10 seconds (â†)',
+                  onTap: () => onSeekRelative(-10),
+                ),
+              if (!compact)
+                _FlatIconButton(
+                  icon: Icons.forward_10_rounded,
+                  tooltip: 'Forward 10 seconds (â†’)',
+                  onTap: () => onSeekRelative(10),
+                ),
+              if (!compact)
+                _VolumeControl(
+                  volume: snapshot.volume,
+                  muted: snapshot.muted,
+                  onChanged: (double next) => unawaited(controller.setVolume(next)),
+                  onToggleMute: () => unawaited(controller.setMuted(!snapshot.muted)),
+                ),
+              const SizedBox(width: ZSpace.xs),
+              if (compact)
+                Text(
+                  '$time / $total',
+                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+              const Spacer(),
+              if (hasSubtitles)
+                _FlatIconButton(
+                  icon: Icons.closed_caption_rounded,
+                  tooltip: 'Subtitles',
+                  active: snapshot.selectedSubtitleId != null,
+                  onTap: onOpenSettings,
+                ),
+              if (!compact)
+                TextButton(
+                  onPressed: onOpenSettings,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: ZSpace.xs),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    snapshot.qualityLabel,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              if (!compact)
+                TextButton(
+                  onPressed: onOpenSettings,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: ZSpace.xs),
+                    minimumSize: const Size(0, 36),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    snapshot.speedLabel,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              _FlatIconButton(
+                icon: Icons.tune_rounded,
+                tooltip: 'Player settings',
+                onTap: onOpenSettings,
+              ),
+              _FlatIconButton(
+                icon: fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
+                tooltip: fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)',
+                onTap: onToggleFullscreen,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _VolumeControl extends StatelessWidget {
+  const _VolumeControl({
+    required this.volume,
+    required this.muted,
+    required this.onChanged,
+    required this.onToggleMute,
+  });
+
+  final double volume;
+  final bool muted;
+  final ValueChanged<double> onChanged;
+  final VoidCallback onToggleMute;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _FlatIconButton(
+          icon: muted || volume <= 0
+              ? Icons.volume_off_rounded
+              : (volume < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
+          tooltip: muted ? 'Unmute (M)' : 'Mute (M)',
+          onTap: onToggleMute,
+        ),
+        SizedBox(
+          width: 84,
+          child: SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: Colors.white,
+              inactiveTrackColor: Colors.white30,
+              thumbColor: Colors.white,
+              overlayColor: Colors.white24,
+              trackHeight: 2,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
+            ),
+            child: Slider(
+              value: (muted ? 0 : volume).clamp(0, 100).toDouble(),
+              max: 100,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PlayerSettingsSheet extends StatelessWidget {
+  const _PlayerSettingsSheet({required this.controller});
+
+  final PlaybackController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZScheme c = ZScheme.of(context);
+    return SafeArea(
+      top: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: 560,
+            maxHeight: MediaQuery.sizeOf(context).height * 0.84,
+          ),
+          child: Container(
+            margin: const EdgeInsets.all(ZSpace.sm),
+            decoration: BoxDecoration(
+              color: c.surfaceRaised,
+              borderRadius: BorderRadius.circular(ZRadius.xl),
+              border: Border.all(color: c.border),
+              boxShadow: <BoxShadow>[zShadow(c)],
+            ),
+            child: AnimatedBuilder(
+              animation: controller,
+              builder: (BuildContext context, Widget? child) {
+                final PlaybackSnapshot snapshot = controller.snapshot;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.md, ZSpace.sm, ZSpace.xs),
+                      child: Row(
+                        children: <Widget>[
+                          Text('Player settings', style: Theme.of(context).textTheme.titleMedium),
+                          const Spacer(),
+                          IconButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close_rounded, size: 20),
+                            tooltip: 'Close',
+                          ),
+                        ],
+                      ),
+                    ),
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(ZSpace.lg, 0, ZSpace.lg, ZSpace.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            if (snapshot.qualities.isNotEmpty) ...<Widget>[
+                              _SectionTitle('Quality'),
+                              for (final PlaybackQuality quality in snapshot.qualities)
+                                _OptionTile(
+                                  selected: snapshot.selectedQualityId == quality.id,
+                                  title: quality.label,
+                                  subtitle: quality.detailLabel.isEmpty ? null : quality.detailLabel,
+                                  onTap: () => unawaited(controller.selectQuality(quality.id)),
+                                ),
+                              const SizedBox(height: ZSpace.md),
+                            ],
+                            if (snapshot.audioTracks.isNotEmpty) ...<Widget>[
+                              _SectionTitle('Audio'),
+                              _OptionTile(
+                                selected: snapshot.selectedAudioId == null,
+                                title: 'Automatic',
+                                subtitle: 'Uses the best track from this source',
+                                onTap: () => unawaited(controller.selectAudio(null)),
+                              ),
+                              for (final PlaybackAudioTrack track in snapshot.audioTracks)
+                                _OptionTile(
+                                  selected: snapshot.selectedAudioId == track.id,
+                                  title: track.label,
+                                  subtitle: track.detailLabel.isEmpty ? null : track.detailLabel,
+                                  onTap: () => unawaited(controller.selectAudio(track.id)),
+                                ),
+                              _OptionTile(
+                                selected: snapshot.selectedAudioId == 'off',
+                                title: 'Audio off',
+                                onTap: () => unawaited(controller.selectAudio('off')),
+                              ),
+                              const SizedBox(height: ZSpace.md),
+                            ],
+                            if (snapshot.subtitles.isNotEmpty) ...<Widget>[
+                              _SectionTitle('Subtitles'),
+                              _OptionTile(
+                                selected: snapshot.selectedSubtitleId == null,
+                                title: 'Off',
+                                onTap: () => unawaited(controller.selectSubtitle(null)),
+                              ),
+                              for (final PlaybackSubtitle subtitle in snapshot.subtitles)
+                                _OptionTile(
+                                  selected: snapshot.selectedSubtitleId == subtitle.id,
+                                  title: subtitle.label,
+                                  subtitle: subtitle.isAutoGenerated ? 'Auto-generated' : null,
+                                  onTap: () => unawaited(controller.selectSubtitle(subtitle.id)),
+                                ),
+                              const SizedBox(height: ZSpace.md),
+                            ],
+                            _SectionTitle('Playback speed'),
+                            Wrap(
+                              spacing: ZSpace.xs,
+                              runSpacing: ZSpace.xs,
+                              children: <Widget>[
+                                for (final double rate in <double>[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
+                                  _ChoiceChip(
+                                    label: rate == 1 ? 'Normal' : '${rate}x',
+                                    selected: (snapshot.rate - rate).abs() < 0.01,
+                                    onTap: () => unawaited(controller.setRate(rate)),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: ZSpace.md),
+                            _SectionTitle('Video fit'),
+                            Wrap(
+                              spacing: ZSpace.xs,
+                              runSpacing: ZSpace.xs,
+                              children: <Widget>[
+                                for (final PlayerFit fit in PlayerFit.values)
+                                  _ChoiceChip(
+                                    label: switch (fit) {
+                                      PlayerFit.contain => 'Contain',
+                                      PlayerFit.cover => 'Cover',
+                                      PlayerFit.fill => 'Fill',
+                                    },
+                                    selected: snapshot.fit == fit,
+                                    onTap: () => controller.setFit(fit),
+                                  ),
+                              ],
+                            ),
+                            if ((snapshot.sourceLabel ?? '').isNotEmpty) ...<Widget>[
+                              const SizedBox(height: ZSpace.lg),
+                              Row(
+                                children: <Widget>[
+                                  Icon(Icons.hub_outlined, size: 15, color: c.textMuted),
+                                  const SizedBox(width: ZSpace.xs),
+                                  Expanded(
+                                    child: Text(
+                                      'Zentro streams directly and does not bypass DRM, paid content, or ads.',
+                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: ZSpace.sm, bottom: ZSpace.xs),
+      child: Text(
+        text.toUpperCase(),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: ZScheme.of(context).textMuted,
+              letterSpacing: 1.1,
+            ),
+      ),
+    );
+  }
+}
+
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({
+    required this.selected,
+    required this.title,
+    required this.onTap,
+    this.subtitle,
+  });
+
+  final bool selected;
+  final String title;
+  final String? subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZScheme c = ZScheme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(ZRadius.md),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: ZSpace.xs + 2),
+        decoration: BoxDecoration(
+          color: selected ? c.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(ZRadius.md),
+        ),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 22,
+              child: selected
+                  ? Icon(Icons.check_rounded, size: 17, color: c.accentStrong)
+                  : null,
+            ),
+            const SizedBox(width: ZSpace.xs),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        ),
+                  ),
+                  if ((subtitle ?? '').isNotEmpty)
+                    Text(
+                      subtitle!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChoiceChip extends StatelessWidget {
+  const _ChoiceChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZScheme c = ZScheme.of(context);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(ZRadius.pill),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected ? c.accentSoft : c.surface,
+          borderRadius: BorderRadius.circular(ZRadius.pill),
+          border: Border.all(color: selected ? c.accent.withValues(alpha: 0.55) : c.border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            color: selected ? c.accentStrong : c.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerError extends StatelessWidget {
+  const _PlayerError({
+    required this.snapshot,
+    required this.compact,
+    required this.onRetry,
+  });
+
+  final PlaybackSnapshot snapshot;
+  final bool compact;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZScheme c = ZScheme.of(context);
+    final String message = snapshot.errorMessage ?? 'Playback failed.';
+    final Widget content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(Icons.play_disabled_rounded, color: c.danger, size: compact ? 30 : 38),
+        SizedBox(height: compact ? ZSpace.sm : ZSpace.md),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: compact ? 14 : 16,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if ((snapshot.errorDetail ?? '').isNotEmpty) ...<Widget>[
+          const SizedBox(height: ZSpace.xs),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 110),
+            child: SingleChildScrollView(
+              child: Text(
+                snapshot.errorDetail!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.45),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: ZSpace.sm),
+        Text(
+          'Zentro resolves streams directly from the selected source and does not bypass DRM, paid content, or advertising.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white38, fontSize: 10.5, height: 1.4),
+        ),
+        SizedBox(height: compact ? ZSpace.sm : ZSpace.md),
+        FilledButton.icon(
+          onPressed: onRetry,
+          icon: const Icon(Icons.refresh_rounded, size: 16),
+          label: const Text('Try again'),
+        ),
+        if ((snapshot.sourceLabel ?? '').isNotEmpty) ...<Widget>[
+          const SizedBox(height: ZSpace.xs),
+          Text(
+            'Last source: ${snapshot.sourceLabel}',
+            style: const TextStyle(color: Colors.white24, fontSize: 10),
+          ),
+        ],
+      ],
+    );
+
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(compact ? ZSpace.md : ZSpace.lg),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
+            child: Container(
+              padding: EdgeInsets.all(compact ? ZSpace.md : ZSpace.lg),
+              decoration: BoxDecoration(
+                color: c.surfaceRaised.withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(ZRadius.lg),
+                border: Border.all(color: c.border),
+              ),
+              child: content,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xCCFF4D6D),
+        borderRadius: BorderRadius.circular(ZRadius.pill),
+      ),
+      child: const Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.circle, size: 6, color: Colors.white),
+          SizedBox(width: 4),
+          Text(
+            'LIVE',
+            style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FlatIconButton extends StatelessWidget {
+  const _FlatIconButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+    this.active = false,
+    this.large = false,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  final bool active;
+  final bool large;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      onPressed: onTap,
+      tooltip: tooltip,
+      iconSize: large ? 26 : 20,
+      color: active ? ZScheme.of(context).accentStrong : Colors.white,
+      hoverColor: Colors.white24,
+      padding: const EdgeInsets.all(6),
+      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+      icon: Icon(icon),
+    );
+  }
+}
+
+class _GlassIconButton extends StatelessWidget {
+  const _GlassIconButton({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: const BoxDecoration(color: Color(0x66000000), shape: BoxShape.circle),
+          child: Icon(icon, color: Colors.white, size: 20),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.size,
+    required this.onTap,
+    required this.tooltip,
+  });
+
+  final IconData icon;
+  final double size;
+  final VoidCallback onTap;
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0x99000000),
+            border: Border.all(color: Colors.white24),
+          ),
+          child: Icon(icon, color: Colors.white, size: size * 0.5),
+        ),
+      ),
+    );
+  }
+}
+
+class _FeedbackChip extends StatelessWidget {
+  const _FeedbackChip({required this.text, required this.icon});
+
+  final String text;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: ZSpace.md, vertical: ZSpace.sm),
+      decoration: BoxDecoration(
+        color: const Color(0xCC0B0E15),
+        borderRadius: BorderRadius.circular(ZRadius.pill),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, color: Colors.white, size: 18),
+          const SizedBox(width: ZSpace.xs),
+          Text(
+            text,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

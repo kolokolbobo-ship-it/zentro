@@ -1,0 +1,69 @@
+import 'dart:io';
+
+import '../local/daos/settings_dao.dart';
+import '../settings/app_settings.dart';
+import '../../core/constants.dart';
+
+/// Reads and writes the typed settings contract on top of [SettingsDao].
+class SettingsRepository {
+  SettingsRepository(this._dao);
+
+  final SettingsDao _dao;
+
+  static const String themeKey = 'ui.theme';
+  static const String regionKey = 'catalog.region';
+  static const String languageKey = 'catalog.language';
+  static const String recordHistoryKey = 'privacy.record_history';
+  static const String autoplayKey = 'player.autoplay';
+  static const String resumeKey = 'player.resume';
+  static const String personalizationKey = 'privacy.personalization';
+  static const String backgroundPlaybackKey = 'player.background';
+  static const String recommendationResetKey = 'recommendations.reset_at';
+
+  Future<AppSettings> load() async {
+    final Map<String, String> values = await _dao.all();
+    return AppSettings(
+      theme: _theme(values[themeKey]),
+      regionCode: _code(values[regionKey], 'US'),
+      languageCode: _code(values[languageKey], _deviceLanguage()),
+      recordHistory: values[recordHistoryKey] != 'false',
+      autoplay: values[autoplayKey] != 'false',
+      resumePlayback: values[resumeKey] != 'false',
+      personalization: values[personalizationKey] != 'false',
+      backgroundPlayback: values[backgroundPlaybackKey] != 'false',
+      recommendationResetAtMs: int.tryParse(values[recommendationResetKey] ?? '') ?? 0,
+    );
+  }
+
+  Future<void> save(AppSettings settings) async {
+    await _dao.set(themeKey, settings.theme.name);
+    await _dao.set(regionKey, settings.regionCode);
+    await _dao.set(languageKey, settings.languageCode);
+    await _dao.set(recordHistoryKey, '${settings.recordHistory}');
+    await _dao.set(autoplayKey, '${settings.autoplay}');
+    await _dao.set(resumeKey, '${settings.resumePlayback}');
+    await _dao.set(personalizationKey, '${settings.personalization}');
+    await _dao.set(backgroundPlaybackKey, '${settings.backgroundPlayback}');
+    await _dao.set(recommendationResetKey, '${settings.recommendationResetAtMs}');
+  }
+
+  ThemePreference _theme(String? value) {
+    for (final ThemePreference preference in ThemePreference.values) {
+      if (preference.name == value) return preference;
+    }
+    return ThemePreference.dark;
+  }
+
+  String _code(String? value, String fallback) {
+    if (value == null || value.trim().isEmpty) return fallback;
+    return value.trim();
+  }
+
+  /// First launch follows the device language when it is one we offer;
+  /// the interface itself currently ships in English and Russian, other
+  /// languages still localize catalog metadata.
+  String _deviceLanguage() {
+    final String code = Platform.localeName.split('_').first.toLowerCase();
+    return supportedLanguages.containsKey(code) ? code : 'en';
+  }
+}

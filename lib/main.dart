@@ -1,0 +1,189 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:window_manager/legacy.dart';
+
+import 'app/app.dart';
+import 'app/providers.dart';
+import 'core/constants.dart';
+import 'core/l10n/app_strings.dart';
+import 'data/local/app_database.dart';
+import 'data/repositories/settings_repository.dart';
+import 'data/settings/app_settings.dart';
+import 'design/logo.dart';
+import 'design/theme.dart';
+import 'design/tokens.dart';
+import 'playback/audio_handler.dart';
+import 'playback/player_controller.dart';
+import 'playback/source_manager.dart';
+import 'core/share_links.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Initialises the libmpv/libmpv-android engine used by the player.
+  MediaKit.ensureInitialized();
+
+  // Cold-start deep link (Windows protocol activation passes the link as a
+  // launch argument; Android delivers it via app_links in the shell).
+  for (final String arg in Platform.executableArguments) {
+    final Uri? parsed = Uri.tryParse(arg);
+    if (parsed == null) continue;
+    final String? id = zentroVideoIdFromUri(parsed);
+    if (id != null) pendingZentroVideoId = id;
+  }
+
+  if (isWindows) {
+    await windowManager.ensureInitialized();
+    const WindowOptions options = WindowOptions(
+      size: Size(1440, 920),
+      minimumSize: Size(1000, 700),
+      center: true,
+      title: 'Zentro',
+      backgroundColor: Color(0xFF080A0F),
+      titleBarStyle: TitleBarStyle.normal,
+    );
+    await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
+
+  if (isAndroid) {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
+    // media_kit cannot render video through EGL on Android emulators
+    // (black surface, EGL_BAD_ATTRIBUTE). Detect the emulator here, before
+    // any PlaybackController exists, so the controller can pick the
+    // mediacodec_embed output instead. See player_controller.dart.
+    try {
+      androidEmulatorPlayback =
+          await const MethodChannel('app.zentro/device').invokeMethod<bool>('isEmulator') ?? false;
+    } catch (_) {
+      androidEmulatorPlayback = false;
+    }
+  }
+
+  AppSettings settings = const AppSettings();
+
+  final AppDatabase database;
+  try {
+    database = await AppDatabase.open();
+  } catch (error) {
+    runApp(_BootstrapFailureApp(
+      title: 'Zentro could not open its local database',
+      message: 'The library file could not be created or opened. Check that the app data folder is writable, '
+          'then start Zentro again.',
+      detail: '$error',
+    ));
+    return;
+  }
+
+  try {
+    settings = await SettingsRepository(database.settings).load();
+  } catch (_) {
+    settings = const AppSettings();
+  }
+
+  PlaybackController? sharedController;
+  if (isAndroid) {
+    // One controller instance backs both the UI player and the MediaSession
+    // handler, so lock-screen/media controls drive the same playback.
+    sharedController = PlaybackController(
+      sourceManager: SourceManager(),
+      autoplay: settings.autoplay,
+    );
+    try {
+      await AudioService.init<PlaybackAudioHandler>(
+        builder: () => PlaybackAudioHandler(
+          sharedController!,
+          enabled: settings.backgroundPlayback,
+        ),
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'app.zentro.playback',
+          androidNotificationChannelName: 'Playback',
+          androidNotificationIcon: 'mipmap/launcher_icon',
+          androidNotificationOngoing: true,
+          androidStopForegroundOnPause: true,
+          androidShowNotificationBadge: false,
+        ),
+      );
+    } catch (_) {
+      // Background audio is best-effort; the in-app player still works.
+    }
+  }
+
+  runApp(
+    ProviderScope(
+      overrides: <Override>[
+        databaseProvider.overrideWithValue(database),
+        initialSettingsProvider.overrideWithValue(settings),
+        if (sharedController != null)
+          playbackControllerProvider.overrideWithValue(sharedController),
+      ],
+      child: const ZentroApp(),
+    ),
+  );
+}
+
+class _BootstrapFailureApp extends StatelessWidget {
+  const _BootstrapFailureApp({
+    required this.title,
+    required this.message,
+    required this.detail,
+  });
+
+  final String title;
+  final String message;
+  final String detail;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: context.strings.appName,
+      theme: buildZTheme(Brightness.dark),
+      home: Scaffold(
+        body: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: Padding(
+              padding: const EdgeInsets.all(ZSpace.xl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const ZAppTile(size: 76),
+                  const SizedBox(height: ZSpace.lg),
+                  Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: ZSpace.sm),
+                  Text(
+                    message,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: ZScheme.of(context).textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: ZSpace.md),
+                  Text(
+                    detail,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: ZScheme.of(context).textMuted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

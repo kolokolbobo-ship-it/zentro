@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zentro — локальный клиент для видео на Windows и Android</title>
+<meta name="description" content="Zentro — быстрый локальный клиент для видео: без аккаунта, без ключа и квоты, с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.">
+<meta property="og:title" content="Zentro">
+<meta property="og:description" content="Локальный клиент для видео на Windows и Android. Без аккаунта, без ключа, без лишнего шума.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="assets/appicon-256.png">
+<link rel="icon" type="image/png" href="assets/appicon-256.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<noscript><style>.reveal { opacity: 1; transform: none; }</style></noscript>
+<script src="config.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <a class="brand" href="./" aria-label="Zentro — на главную">
+    <img class="brand-mark" src="assets/logo-symbol.png" alt="" width="28" height="28">
+    <span class="brand-word">ZENTRO</span>
+  </a>
+  <nav class="site-nav" aria-label="Навигация">
+    <a href="#features">Возможности</a>
+    <a href="#download">Скачать</a>
+    <a id="nav-github" href="#" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <span class="version-chip" id="version-chip" hidden></span>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="eyebrow">Локальный клиент для видео</p>
+      <h1>Смотри видео.<br>Ничего лишнего.</h1>
+      <p class="lead">
+        Zentro — быстрый клиент для Windows и Android без аккаунта и подсказок
+        извне. Никакого API-ключа и квоты: метаданные и поиск идут через
+        локальный YouTube.js и публичные резервные источники, а рекомендации
+        строятся только из вашей активности — на вашем устройстве.
+      </p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" id="btn-hero-android" href="#download" data-asset="android">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.2v18l14.5-9z"/></svg>
+          Скачать для Android
+        </a>
+        <a class="btn btn-ghost" id="btn-hero-windows" href="#download" data-asset="windowsSetup">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg>
+          Скачать для Windows
+        </a>
+      </div>
+      <p class="release-line" id="release-line">Версия уточняется…</p>
+      <ul class="hero-points">
+        <li>Без аккаунта и телеметрии</li>
+        <li>Оффлайн-загрузки в приватное хранилище</li>
+        <li>Мини-плеер, PiP и фоновое воспроизведение</li>
+      </ul>
+    </div>
+
+    <div class="hero-device" aria-hidden="true">
+      <div class="phone">
+        <div class="phone-notch"></div>
+        <div class="phone-screen">
+          <div class="mock-top">
+            <img src="assets/logo-symbol.png" alt="" width="20" height="20">
+            <span class="mock-search">Поиск видео, каналов…</span>
+          </div>
+          <p class="mock-greeting">Доброе утро.</p>
+          <div class="mock-chips">
+            <span class="mock-chip is-active">Все</span>
+            <span class="mock-chip">Music</span>
+            <span class="mock-chip">Gaming</span>
+            <span class="mock-chip">News</span>
+          </div>
+          <p class="mock-section">Для вас</p>
+          <div class="mock-card">
+            <div class="mock-thumb thumb-a"><span class="mock-live">LIVE</span><span class="mock-dur">1:05:48</span></div>
+            <p class="mock-title">lofi hip hop radio — beats to relax/study to</p>
+            <p class="mock-meta">Lofi Girl · 8.59K watching</p>
+          </div>
+          <div class="mock-card">
+            <div class="mock-thumb thumb-b"><span class="mock-dur">10:35</span></div>
+            <p class="mock-title">Big Buck Bunny 60fps 4K — Official Blender Foundation</p>
+            <p class="mock-meta">Blender · 23M views</p>
+          </div>
+          <div class="mock-nav">
+            <span class="is-active">Главная</span><span>Поиск</span><span>Библиотека</span><span>Настройки</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="section-head reveal">
+      <p class="eyebrow">Возможности</p>
+      <h2>Сделан для просмотра, а не для удержания</h2>
+    </div>
+    <div class="feature-grid">
+      <article class="feature-card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 1 7 7c0 2.4-1.2 3.9-2.4 5.2-.9 1-1.6 1.8-1.6 2.8H9c0-1-.7-1.8-1.6-2.8C6.2 12.9 5 11.4 5 9a7 7 0 0 1 7-7ZM9.5 19h5v1.5a1.5 1.5 0 0 1-1.5 1.5h-2A1.5 1.5 0 0 1 9.5 20.5Z"/></svg>
+        <h3>Рекомендации только ваши</h3>
+        <p>Лента «Для вас» строится из истории просмотров и лайков на устройстве: с затуханием сигналов, исключённой просмотренной историей и сбросом профиля в настройках. Никаких внешних трекеров.</p>
+      </article>
+      <article class="feature-card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6 1.4 1.4L12 16l-5-5 1.4-1.4L12 13.2V3h0ZM5 19h14v2H5z"/></svg>
+        <h3>Оффлайн-загрузки</h3>
+        <p>Скачивайте видео в приватное хранилище приложения: выбор качества, оценка размера, пауза и докачка, очередь загрузок и локальное воспроизведение без сети.</p>
+      </article>
+      <article class="feature-card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v11h-2V7H5v10h6v2H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm13 13h4v4h-4z"/></svg>
+        <h3>Мини-плеер и фон</h3>
+        <p>Встроенный мини-плеер на Windows и Android, системный PiP, плавающее мини-окно на десктопе и медиа-уведомление с фоном на Android.</p>
+      </article>
+      <article class="feature-card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-8.5 10.5H11L9.5 22 18 11.5h-6.5Z"/></svg>
+        <h3>Без ключа и квоты</h3>
+        <p>Никакого YouTube Data API: поиск и метаданные — через локальный YouTube.js и резервные Piped/Invidious/innertube. Работать не перестанет из-за дневного лимита.</p>
+      </article>
+      <article class="feature-card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16l-3-2-3 2-3-2-3 2-3-2V4a1 1 0 0 1 1-1Zm2 4h8V5H8Zm0 4h8V9H8Zm0 4h5v-2H8Z"/></svg>
+        <h3>Лайки и интересы — под контролем</h3>
+        <p>Анимированный лайк с сохранением состояния, экран «Интересы»: отключение персонализации, сброс профиля, скрытие категорий и очистка истории.</p>
+      </article>
+      <article class="feature-card reveal">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3.1 8.4 7 10 3.9-1.6 7-5 7-10V6Zm-1.6 12.6-2.3-2.3 1.1-1.1 1.2 1.2 4.4-4.4 1.1 1.1Z"/></svg>
+        <h3>Локальнее некуда</h3>
+        <p>Вся библиотека — SQLite на устройстве. Без аккаунтов, аналитики и телеметрии; резервные копии — обычный JSON-файл, который вы контролируете.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="download" id="download">
+    <div class="section-head reveal">
+      <p class="eyebrow">Загрузка</p>
+      <h2>Скачать Zentro</h2>
+      <p class="section-sub" id="download-version">Актуальная версия подгружается из GitHub Releases…</p>
+    </div>
+
+    <div class="platform-grid">
+      <article class="platform-card reveal" id="card-windows">
+        <div class="platform-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg>
+        </div>
+        <h3>Windows 10/11 x64</h3>
+        <p class="platform-meta" data-meta="windows">Установщик и портативная версия.</p>
+        <div class="platform-actions">
+          <a class="btn btn-primary" id="btn-windows-setup" href="#" data-asset="windowsSetup">Установщик (.exe)</a>
+          <a class="btn btn-ghost" id="btn-windows-portable" href="#" data-asset="windowsPortable">Портативная (.zip)</a>
+        </div>
+        <p class="asset-note" data-note="windows" hidden>Сборка ещё не опубликована в Releases.</p>
+      </article>
+
+      <article class="platform-card reveal" id="card-android">
+        <div class="platform-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M6 3.2v18l14.5-9z"/></svg>
+        </div>
+        <h3>Android 10+</h3>
+        <p class="platform-meta" data-meta="android">APK для установки на телефон или планшет.</p>
+        <div class="platform-actions">
+          <a class="btn btn-primary" id="btn-android-apk" href="#" data-asset="android">Скачать APK</a>
+        </div>
+        <p class="asset-note" data-note="android" hidden>Сборка ещё не опубликована в Releases.</p>
+      </article>
+    </div>
+
+    <div class="install-qr reveal">
+      <div class="install-qr-text">
+        <h3>Установить с телефона</h3>
+        <p>Наведите камеру на QR-код — откроется эта страница загрузки, и сайт сам подсветит вариант под ваше устройство.</p>
+      </div>
+      <div class="install-qr-box" id="install-qr" role="img" aria-label="QR-код страницы загрузки Zentro"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-brand">
+    <img src="assets/logo-symbol.png" alt="" width="22" height="22">
+    <span>ZENTRO</span>
+  </div>
+  <p>Zentro — независимый локальный клиент. Не аффилирован с Google и YouTube. Распространяется под GPL-3.0.</p>
+  <nav aria-label="Прочее">
+    <a id="footer-github" href="#" target="_blank" rel="noopener">GitHub</a>
+    <a href="#features">Возможности</a>
+    <a href="#download">Скачать</a>
+  </nav>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

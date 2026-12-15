@@ -1,0 +1,172 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/backup/backup_service.dart';
+import '../data/local/app_database.dart';
+import '../data/repositories/catalog_repository.dart';
+import '../data/repositories/library_repository.dart';
+import '../data/repositories/settings_repository.dart';
+import '../data/settings/app_settings.dart';
+import '../data/youtube/data_source.dart';
+import '../data/youtube/piped_invidious_data_source.dart';
+import '../data/youtube/youtubejs_data_source.dart';
+import '../playback/player_controller.dart';
+import '../playback/source_manager.dart';
+
+// -----------------------------------------------------------------------------
+// Infrastructure
+// -----------------------------------------------------------------------------
+
+/// Overridden in `main` with the opened database instance.
+final Provider<AppDatabase> databaseProvider = Provider<AppDatabase>(
+  (Ref ref) => throw StateError('databaseProvider must be overridden at startup'),
+);
+
+
+final Provider<SettingsRepository> settingsRepositoryProvider = Provider<SettingsRepository>(
+  (Ref ref) => SettingsRepository(ref.watch(databaseProvider).settings),
+);
+
+/// Overridden at startup with the persisted settings so the first frame has
+/// the correct theme and no flash of the wrong appearance.
+final Provider<AppSettings> initialSettingsProvider = Provider<AppSettings>(
+  (Ref ref) => const AppSettings(),
+);
+
+/// Metadata/search: YouTube.js (InnerTube) sidecar first, Piped/Invidious/
+/// innertube-browse fallback. No API key, no quota.
+/// Override the sidecar URL with
+/// --dart-define=ZENTRO_INNERTUBE_URL=http://10.0.2.2:8911 on the emulator.
+final Provider<YouTubeDataSource> dataSourceProvider = Provider<YouTubeDataSource>(
+  (Ref ref) => FallbackYouTubeDataSource(
+    primary: YouTubeJsDataSource(
+      baseUrl: const String.fromEnvironment(
+        'ZENTRO_INNERTUBE_URL',
+        defaultValue: 'http://127.0.0.1:8911',
+      ),
+    ),
+    secondary: PipedInvidiousDataSource(),
+  ),
+);
+
+final Provider<CatalogRepository> catalogRepositoryProvider = Provider<CatalogRepository>((Ref ref) {
+  final AppDatabase database = ref.watch(databaseProvider);
+  return CatalogRepository(
+    source: ref.watch(dataSourceProvider),
+    videos: database.videos,
+    channels: database.channels,
+    cache: database.cache,
+  );
+});
+
+final Provider<LibraryRepository> libraryRepositoryProvider = Provider<LibraryRepository>((Ref ref) {
+  final AppDatabase database = ref.watch(databaseProvider);
+  final SettingsRepository settings = ref.watch(settingsRepositoryProvider);
+  return LibraryRepository(
+    library: database.library,
+    videos: database.videos,
+    settings: settings.load,
+  );
+});
+
+final Provider<BackupService> backupServiceProvider = Provider<BackupService>(
+  (Ref ref) => BackupService(ref.watch(databaseProvider)),
+);
+
+/// Resolves playable streams from the registered video sources. This is
+/// independent of the YouTube Data API used for metadata and search.
+final Provider<SourceManager> sourceManagerProvider = Provider<SourceManager>(
+  (Ref ref) => SourceManager(),
+);
+
+/// The single app-wide playback controller. It lives for the whole session
+/// so playback survives navigation: closing the watch page shrinks it into
+/// the mini player instead of disposing the engine. Disposed only with the
+/// provider scope.
+final Provider<PlaybackController> playbackControllerProvider = Provider<PlaybackController>(
+  (Ref ref) {
+    final PlaybackController controller = PlaybackController(
+      sourceManager: ref.watch(sourceManagerProvider),
+      autoplay: ref.read(initialSettingsProvider).autoplay,
+    );
+    ref.onDispose(controller.dispose);
+    return controller;
+  },
+);
+
+/// Whether the user liked [videoId] on this device.
+final isLikedProvider = FutureProvider.autoDispose.family<bool, String>((Ref ref, String id) {
+  return ref.watch(libraryRepositoryProvider).isLiked(id);
+});
+
+/// Bumped whenever a recommendation signal changes (like, not-interested,
+/// watched progress saved with a new category, profile reset) so feeds refresh.
+final recommendationsRevisionProvider = StateProvider<int>((Ref ref) => 0);
+
+// -----------------------------------------------------------------------------
+// Settings
+// -----------------------------------------------------------------------------
+
+class SettingsController extends StateNotifier<AppSettings> {
+  SettingsController(this._repository, AppSettings initial) : super(initial);
+
+  final SettingsRepository _repository;
+
+  Future<bool> update(AppSettings next) async {
+    final AppSettings previous = state;
+    state = next;
+    try {
+      await _repository.save(next);
+      return true;
+    } catch (_) {
+      state = previous;
+      return false;
+    }
+  }
+
+  Future<void> reload() async {
+    state = await _repository.load();
+  }
+
+  Future<bool> setTheme(ThemePreference theme) => update(state.copyWith(theme: theme));
+  Future<bool> setRegion(String regionCode) => update(state.copyWith(regionCode: regionCode));
+  Future<bool> setLanguage(String languageCode) =>
+      update(state.copyWith(languageCode: languageCode));
+  Future<bool> setRecordHistory(bool value) => update(state.copyWith(recordHistory: value));
+  Future<bool> setAutoplay(bool value) => update(state.copyWith(autoplay: value));
+  Future<bool> setResumePlayback(bool value) => update(state.copyWith(resumePlayback: value));
+  Future<bool> setPersonalization(bool value) => update(state.copyWith(personalization: value));
+  Future<bool> setBackgroundPlayback(bool value) =>
+      update(state.copyWith(backgroundPlayback: value));
+  Future<bool> resetRecommendationProfile() =>
+      update(state.copyWith(recommendationResetAtMs: DateTime.now().millisecondsSinceEpoch));
+}
+
+final StateNotifierProvider<SettingsController, AppSettings> settingsControllerProvider =
+    StateNotifierProvider<SettingsController, AppSettings>((Ref ref) {
+      return SettingsController(
+        ref.watch(settingsRepositoryProvider),
+        ref.watch(initialSettingsProvider),
+      );
+    });
+
+final Provider<bool> isRecordingHistoryProvider = Provider<bool>(
+  (Ref ref) => ref.watch(settingsControllerProvider).recordHistory,
+);
+
+// -----------------------------------------------------------------------------
+// Connectivity
+// -----------------------------------------------------------------------------
+
+final StreamProvider<List<ConnectivityResult>> connectivityProvider =
+    StreamProvider<List<ConnectivityResult>>(
+      (Ref ref) => Connectivity().onConnectivityChanged,
+    );
+
+final Provider<bool> isOnlineProvider = Provider<bool>((Ref ref) {
+  return ref.watch(connectivityProvider).maybeWhen(
+    data: (List<ConnectivityResult> results) =>
+        !results.contains(ConnectivityResult.none) && results.isNotEmpty,
+    orElse: () => true,
+  );
+});

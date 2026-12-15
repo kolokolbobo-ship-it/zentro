@@ -1,0 +1,109 @@
+import '../local/daos/library_dao.dart';
+import '../local/daos/video_dao.dart';
+import '../settings/app_settings.dart';
+import '../youtube/models.dart';
+
+/// Local library behavior. History writes are gated by the user's privacy
+/// setting here so no feature can accidentally record viewing activity.
+class LibraryRepository {
+  LibraryRepository({
+    required LibraryDao library,
+    required VideoDao videos,
+    required Future<AppSettings> Function() settings,
+  }) : _library = library,
+       _videos = videos,
+       _settings = settings;
+
+  final LibraryDao _library;
+  final VideoDao _videos;
+  final Future<AppSettings> Function() _settings;
+
+  Future<bool> isFavorite(String videoId) => _library.isFavorite(videoId);
+  Future<bool> toggleFavorite(Video video) => _library.toggleFavorite(video);
+  Future<List<Video>> favorites({int limit = 200, int offset = 0}) =>
+      _library.favorites(limit: limit, offset: offset);
+  Future<int> favoriteCount() => _library.favoriteCount();
+
+  Future<bool> isLiked(String videoId) => _library.isLiked(videoId);
+  Future<bool> toggleLike(Video video) => _library.toggleLike(video);
+  Future<List<Video>> likedVideos({int limit = 200, int offset = 0}) =>
+      _library.likedVideos(limit: limit, offset: offset);
+  Future<Set<String>> likedVideoIds() => _library.likedVideoIds();
+  Future<List<(Video, DateTime)>> likedWithTimes({int limit = 500}) =>
+      _library.likedWithTimes(limit: limit);
+  Future<int> likeCount() => _library.likeCount();
+
+  Future<void> blockCategory(String categoryId, String title) =>
+      _library.blockCategory(categoryId, title);
+  Future<void> unblockCategory(String categoryId) => _library.unblockCategory(categoryId);
+  Future<Set<String>> blockedCategoryIds() => _library.blockedCategoryIds();
+  Future<List<({String id, String title})>> blockedCategories() =>
+      _library.blockedCategories();
+  Future<void> dismissVideo(String videoId) => _library.dismissVideo(videoId);
+  Future<void> undismissVideo(String videoId) => _library.undismissVideo(videoId);
+  Future<Set<String>> dismissedVideoIds() => _library.dismissedVideoIds();
+  Future<void> clearDismissed() => _library.clearDismissed();
+  Future<int> dismissedCount() => _library.dismissedCount();
+  Future<void> clearRecommendationControls() => _library.clearRecommendationControls();
+
+  Future<bool> isSubscribed(String channelId) => _library.isSubscribed(channelId);
+  Future<void> subscribe(Channel channel) => _library.subscribe(channel);
+  Future<void> unsubscribe(String channelId) => _library.unsubscribe(channelId);
+  Future<List<Channel>> subscriptions() => _library.subscriptions();
+  Future<int> subscriptionCount() => _library.subscriptionCount();
+
+  Future<LocalPlaylist?> playlist(String id) => _library.playlist(id);
+  Future<List<LocalPlaylist>> playlists() => _library.playlists();
+  Future<LocalPlaylist> createPlaylist({required String name, String description = ''}) =>
+      _library.createPlaylist(name: name, description: description);
+  Future<void> updatePlaylist(String id, {String? name, String? description}) =>
+      _library.updatePlaylist(id, name: name, description: description);
+  Future<void> deletePlaylist(String id) => _library.deletePlaylist(id);
+  Future<bool> addToPlaylist(String playlistId, Video video) =>
+      _library.addToPlaylist(playlistId, video);
+  Future<void> removeFromPlaylist(String playlistId, String videoId) =>
+      _library.removeFromPlaylist(playlistId, videoId);
+  Future<void> clearPlaylist(String playlistId) => _library.clearPlaylist(playlistId);
+  Future<List<Video>> playlistItems(String playlistId) => _library.playlistItems(playlistId);
+  Future<void> reorderPlaylist(String playlistId, List<String> orderedVideoIds) =>
+      _library.reorderPlaylist(playlistId, orderedVideoIds);
+  Future<bool> isInPlaylist(String playlistId, String videoId) =>
+      _library.isInPlaylist(playlistId, videoId);
+  Future<void> addToWatchLater(Video video) => _library.addToWatchLater(video);
+
+  Future<void> recordWatchStart(Video video, {Duration position = Duration.zero}) async {
+    final AppSettings current = await _settings();
+    if (!current.recordHistory) return;
+    await _videos.recordWatchStart(video, position: position);
+  }
+
+  Future<void> updateProgress(String videoId, Duration position, Duration duration) async {
+    final AppSettings current = await _settings();
+    if (!current.recordHistory) return;
+    await _videos.updateProgress(videoId, position, duration);
+  }
+
+  Future<Duration?> resumePosition(String videoId) async {
+    final AppSettings current = await _settings();
+    if (!current.resumePlayback) return null;
+    return _videos.resumePosition(videoId);
+  }
+
+  Future<List<HistoryEntry>> history({int limit = 100, int offset = 0}) =>
+      _videos.history(limit: limit, offset: offset);
+  Future<List<HistoryEntry>> continueWatching({int limit = 12}) =>
+      _videos.continueWatching(limit: limit);
+  Future<void> removeHistory(String videoId) => _videos.removeHistory(videoId);
+  Future<void> clearHistory() => _videos.clearHistory();
+  Future<int> historyCount() => _videos.historyCount();
+
+  Future<void> recordSearch(String query) => _library.recordSearch(query);
+  Future<List<String>> searchHistory({int limit = 20}) =>
+      _library.searchHistory(limit: limit);
+  Future<List<String>> searchSuggestions(String prefix, {int limit = 8}) =>
+      _library.searchSuggestions(prefix, limit: limit);
+  Future<void> removeSearch(String query) => _library.removeSearch(query);
+  Future<void> clearSearchHistory() => _library.clearSearchHistory();
+
+  Future<LibraryStats> stats() => _library.stats();
+}

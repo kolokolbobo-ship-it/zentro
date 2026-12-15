@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <mask id="zm">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <path d="M470 440 L470 584 L614 512 Z" fill="#000"/>
+    </mask>
+  </defs>
+  <path d="M286 286 H738 L286 738 H738" fill="none" stroke="#F5F7FC" stroke-width="132" stroke-linejoin="miter" mask="url(#zm)"/>
+</svg>
