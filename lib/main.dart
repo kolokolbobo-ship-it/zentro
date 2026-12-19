@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show FlutterView;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/services.dart';
@@ -18,6 +19,7 @@ import 'data/settings/app_settings.dart';
 import 'design/logo.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
+import 'design/zetti3d/zetti_scene.dart';
 import 'playback/audio_handler.dart';
 import 'playback/player_controller.dart';
 import 'playback/source_manager.dart';
@@ -131,6 +133,20 @@ Future<void> main() async {
       child: const ZentroApp(),
     ),
   );
+  WidgetsBinding.instance.addPostFrameCallback(_warmUpZetti);
+}
+
+/// Prepares the 3D Zetti once a frame is really on screen, so the shader
+/// compile never delays startup. On Android audio_service runs [main] in a
+/// second engine that has no screen; that one never gets here.
+void _warmUpZetti(Duration _) {
+  final bool onScreen = WidgetsBinding.instance.platformDispatcher.views
+      .any((FlutterView view) => !view.physicalSize.isEmpty);
+  if (onScreen) {
+    unawaited(ZettiScene.warmUp());
+  } else {
+    WidgetsBinding.instance.addPostFrameCallback(_warmUpZetti);
+  }
 }
 
 class _BootstrapFailureApp extends StatelessWidget {

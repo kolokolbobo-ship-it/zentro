@@ -43,6 +43,8 @@ class ZettiSounds {
   }
 
   Future<void> playKick() => _oneShot('audio/kick.wav', 0.5);
+  Future<void> playPunch() => _oneShot('audio/punch.wav', 0.6);
+  Future<void> playCrack() => _oneShot('audio/crack.wav', 0.4);
   Future<void> playJump() => _oneShot('audio/jump.wav', 0.4);
   Future<void> playLand() => _oneShot('audio/land.wav', 0.35);
   Future<void> playSuccess() => _oneShot('audio/success.wav', 0.55);

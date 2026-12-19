@@ -259,7 +259,7 @@ class _DesktopSidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm),
               child: Text(
-                'Local-first  ·  v1.0.0',
+                'Local-first  ·  v1.1.0',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.textMuted),
               ),
             ),

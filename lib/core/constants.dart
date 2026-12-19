@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 const String appName = 'Zentro';
 const String appTagline = 'A quieter way to watch.';
-const String appVersion = '1.0.0';
+const String appVersion = '1.1.0';
 const String privacyUrl = 'https://github.com/';
 const String youtubeApiDocsUrl =
     'https://developers.google.com/youtube/v3/getting-started';

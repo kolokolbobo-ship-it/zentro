@@ -82,13 +82,11 @@ void main() {
       );
       await tester.pump();
       expect(tester.takeException(), isNull, reason: 'season=$season');
-      final Image image = tester.widget<Image>(find.byType(Image));
+      final Image image = tester.widgetList<Image>(find.byType(Image)).first;
       final AssetImage provider = image.image as AssetImage;
       expect(
         provider.assetName,
-        season == ZettiSeason.cap
-            ? 'assets/branding/zetti-cap.png'
-            : 'assets/branding/zetti-beanie.png',
+        season == ZettiSeason.cap ? zettiCapAsset : zettiBeanieAsset,
       );
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -107,6 +105,59 @@ void main() {
 
     await tester.pump(const Duration(milliseconds: 1200));
     expect(find.byType(ZettiMascot), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('overlay escalates to angry after a long wait', (WidgetTester tester) async {
+    await tester.pumpWidget(_host(_snapshot(PlaybackStatus.loading)));
+    await tester.pump();
+    expect(find.byType(ZettiMascot), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 13));
+    final ZettiMascot mascot = tester.widget<ZettiMascot>(find.byType(ZettiMascot));
+    expect(mascot.mode, ZettiMode.angry);
+
+    // Anger happens against the player's right edge, not in mid-air.
+    final AnimatedAlign align = tester.widget<AnimatedAlign>(find.byType(AnimatedAlign));
+    expect(align.alignment, Alignment.bottomRight);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('overlay restarts cleanly for a new load after a successful one', (WidgetTester tester) async {
+    await tester.pumpWidget(_host(_snapshot(PlaybackStatus.loading)));
+    await tester.pump();
+    expect(find.byType(ZettiMascot), findsOneWidget);
+
+    await tester.pumpWidget(_host(_snapshot(PlaybackStatus.playing)));
+    await tester.pump(const Duration(milliseconds: 1400));
+    expect(find.byType(ZettiMascot), findsNothing);
+
+    await tester.pumpWidget(_host(_snapshot(PlaybackStatus.loading)));
+    await tester.pump();
+    expect(find.byType(ZettiMascot), findsOneWidget);
+    expect(
+      tester.widget<ZettiMascot>(find.byType(ZettiMascot)).mode,
+      isNot(ZettiMode.sad),
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('mascot keeps animating past the old 16 s controller loop', (WidgetTester tester) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: Center(child: ZettiMascot(mode: ZettiMode.dance, size: 180)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 17));
+    expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
