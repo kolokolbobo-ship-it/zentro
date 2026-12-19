@@ -1,14 +1,15 @@
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart';
-import 'package:flutter_localizations/flutter_localizations.dart' hide GlobalMaterialLocalizations;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/constants.dart';
 import '../core/l10n/app_strings.dart';
 import '../data/settings/app_settings.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../playback/audio_handler.dart';
 import 'providers.dart';
 import 'router.dart';
 
@@ -56,30 +57,23 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
   @override
   Widget build(BuildContext context) {
     final AppSettings settings = ref.watch(settingsControllerProvider);
+    ref.listen<bool>(
+      settingsControllerProvider.select((AppSettings s) => s.autoplay),
+      (bool? _, bool next) => ref.read(playbackControllerProvider).autoplay = next,
+    );
+    ref.listen<bool>(
+      settingsControllerProvider.select((AppSettings s) => s.backgroundPlayback),
+      (bool? _, bool next) => activeAudioHandler?.setEnabled(next),
+    );
     return MaterialApp.router(
-      title: context.strings.appName,
+      title: appName,
       debugShowCheckedModeBanner: false,
       locale: Locale(settings.languageCode),
-      supportedLocales: const <Locale>[
-        Locale('en'),
-        Locale('ru'),
-        Locale('de'),
-        Locale('fr'),
-        Locale('es'),
-        Locale('it'),
-        Locale('pl'),
-        Locale('uk'),
-        Locale('tr'),
-        Locale('pt'),
-        Locale('hi'),
-        Locale('ja'),
-        Locale('ko'),
-      ],
+      supportedLocales: <Locale>[for (final String code in supportedLanguages.keys) Locale(code)],
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
         AppStringsDelegate(),
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
+        // Material, Cupertino and widget texts of the interface packages.
+        ...GlobalMaterialLocalizations.delegates,
       ],
       localeResolutionCallback: (Locale? locale, Iterable<Locale> supported) {
         if (locale == null) return const Locale('en');

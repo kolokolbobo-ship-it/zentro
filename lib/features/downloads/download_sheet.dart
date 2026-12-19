@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/formatters.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../data/downloads/download_manager.dart';
 import '../../data/local/daos/download_dao.dart';
 import '../../data/youtube/models.dart';
@@ -21,7 +22,7 @@ Future<void> showDownloadSheet({
 }) async {
   if (video.isLive) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Live streams cannot be downloaded.')),
+      SnackBar(content: Text(context.strings.downloadLiveError)),
     );
     return;
   }
@@ -71,19 +72,31 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
   Future<void> _loadSizes(PlaybackSourceResult result) async {
     final PlaybackSourceResult? r = _result;
     if (r == null) return;
-    for (final PlaybackQuality q in r.qualities) {
-      int? size;
-      try {
-        final Response<dynamic> response = await _dio.head<dynamic>(
-          q.url,
-          options: Options(validateStatus: (_) => true),
-        );
-        size = int.tryParse(response.headers.value('content-length') ?? '');
-      } catch (_) {
-        size = null;
-      }
-      if (!mounted) return;
-      setState(() => _sizes[q.id] = size);
+    // A video-only quality is saved together with a separate audio file, so
+    // the size shown has to include both.
+    final PlaybackAudioTrack? audio = r.defaultAudioTrack;
+    final Future<int?> audioSize = audio == null ? Future<int?>.value(0) : _size(audio.url);
+    await Future.wait(<Future<void>>[
+      for (final PlaybackQuality q in r.qualities)
+        () async {
+          final int? video = await _size(q.url);
+          final int? extra = q.hasAudio ? 0 : await audioSize;
+          if (!mounted) return;
+          setState(() => _sizes[q.id] = video == null || extra == null ? null : video + extra);
+        }(),
+    ]);
+  }
+
+  Future<int?> _size(String url) async {
+    try {
+      final Response<dynamic> response = await _dio.head<dynamic>(
+        url,
+        options: Options(validateStatus: (int? status) => status != null && status < 300),
+      );
+      final int? size = int.tryParse(response.headers.value('content-length') ?? '');
+      return size == null || size <= 0 ? null : size;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -96,6 +109,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
     final DownloadManager manager = ref.watch(downloadManagerProvider);
     return SafeArea(
       child: ConstrainedBox(
@@ -107,7 +121,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(ZSpace.lg, 0, ZSpace.lg, ZSpace.sm),
               child: Text(
-                'Download for offline viewing',
+                strings.downloadTitle,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -125,7 +139,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
               Padding(
                 padding: const EdgeInsets.all(ZSpace.lg),
                 child: Text(
-                  'Could not resolve streams for this video right now.',
+                  strings.downloadUnavailable,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.danger),
                 ),
               )
@@ -146,11 +160,10 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                     final bool done = existing?.isCompleted ?? false;
                     final int? size = _sizes[q.id];
                     final String sizeText = done
-                        ? 'Downloaded · ${formatBytes(existing!.sizeBytes)}'
-                        : (size == null ? 'Size unknown' : formatBytes(size));
+                        ? '${strings.downloaded} · ${formatBytes(strings, existing!.sizeBytes)}'
+                        : (size == null ? strings.sizeUnknown : formatBytes(strings, size));
                     final String meta = <String>[
-                      if (q.container != null) q.container!.toUpperCase(),
-                      if (q.codec != null) q.codec!,
+                      if (q.detailLabel.isNotEmpty) q.detailLabel,
                       sizeText,
                     ].join(' · ');
                     return ListTile(
@@ -178,7 +191,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                               if (!mounted) return;
                               nav.pop();
                               messenger.showSnackBar(
-                                const SnackBar(content: Text('Download started — see Library › Downloaded')),
+                                SnackBar(content: Text(strings.downloadStarted)),
                               );
                             },
                     );

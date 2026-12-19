@@ -191,8 +191,7 @@ class InvidiousSource implements VideoSource {
       audioTracks.add(
         PlaybackAudioTrack(
           id: 'default',
-          label: asString(bestAudio['audioQuality']) ??
-              (bitrate != null ? '${(bitrate / 1000).round()} kbps' : 'Default audio'),
+          label: '',
           url: bestAudio['url'] as String,
           bitrate: bitrate,
           isDefault: true,

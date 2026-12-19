@@ -25,6 +25,9 @@ TextStyle zText({
 }) {
   return TextStyle(
     fontFamily: family,
+    // Sora has Latin letters only; Cyrillic headings use the body font instead
+    // of whatever the system would pick.
+    fontFamilyFallback: family == 'Manrope' ? null : const <String>['Manrope'],
     fontSize: size,
     height: height,
     letterSpacing: spacing,

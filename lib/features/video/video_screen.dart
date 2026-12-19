@@ -16,6 +16,7 @@ import '../../data/downloads/download_manager.dart';
 import '../../data/local/daos/download_dao.dart';
 import '../../data/recommendations/feed_builder.dart';
 import '../../data/repositories/library_repository.dart';
+import '../../data/settings/app_settings.dart';
 import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
@@ -25,7 +26,9 @@ import '../../playback/audio_handler.dart';
 import '../../playback/player_view.dart';
 import '../common/actions.dart';
 import '../common/like_button.dart';
+import '../common/playlist_sheet.dart';
 import '../downloads/download_sheet.dart';
+import '../library/library_screen.dart';
 
 final videoProvider = FutureProvider.autoDispose.family<Video, String>((Ref ref, String id) {
   return ref.watch(catalogRepositoryProvider).video(id);
@@ -44,7 +47,7 @@ final moreFromChannelProvider = FutureProvider.autoDispose.family<Page<Video>, S
 final watchRecommendationsProvider =
     FutureProvider.autoDispose.family<List<Video>, String>((Ref ref, String videoId) async {
   ref.watch(recommendationsRevisionProvider);
-  final settings = ref.read(settingsControllerProvider);
+  final AppSettings settings = ref.read(settingsControllerProvider);
   final List<Video>? feed = await buildPersonalizedFeed(
     catalog: ref.watch(catalogRepositoryProvider),
     library: ref.watch(libraryRepositoryProvider),
@@ -54,10 +57,6 @@ final watchRecommendationsProvider =
     limit: 12,
   );
   return feed ?? const <Video>[];
-});
-
-final isSubscribedProvider = FutureProvider.autoDispose.family<bool, String>((Ref ref, String id) {
-  return ref.watch(libraryRepositoryProvider).isSubscribed(id);
 });
 
 class VideoScreen extends ConsumerStatefulWidget {
@@ -77,6 +76,9 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   bool _wasEnded = false;
   bool _fullscreen = false;
   bool _pipWindow = false;
+  Size? _sizeBeforePip;
+  bool _starting = false;
+  bool _wasCurrent = true;
   bool _descriptionExpanded = false;
 
   @override
@@ -87,14 +89,53 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     _playback = ref.read(playbackControllerProvider)..addListener(_onPlaybackChanged);
     PipService.instance.init();
     PipService.instance.inPip.addListener(_onPipChanged);
-    PipService.instance.onToggleAction = () => unawaited(_playback.togglePlay());
-    PipService.instance.onCloseAction = () => unawaited(_playback.stopAndClear());
-    if (isAndroid) unawaited(PipService.instance.setEnabled(true));
     _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
+    _attachPip();
     unawaited(_startPlayback());
   }
 
+  /// The player is shared by the whole app. Only the page whose video is in it
+  /// may show it and save its position.
+  bool get _ownsPlayback => _playback.videoId == widget.videoId;
+
+  void _pipToggle() => unawaited(_playback.togglePlay());
+  void _pipClose() => unawaited(_playback.stopAndClear());
+
+  void _attachPip() {
+    PipService.instance.onToggleAction = _pipToggle;
+    PipService.instance.onCloseAction = _pipClose;
+    if (isAndroid) unawaited(PipService.instance.setEnabled(true));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final bool current = ModalRoute.isCurrentOf(context) ?? true;
+    if (current == _wasCurrent) return;
+    _wasCurrent = current;
+    if (!current) {
+      // Another page may take the player over: keep the position first.
+      unawaited(_saveProgress());
+      return;
+    }
+    _attachPip();
+    // Back from another video: this page plays its own video again.
+    final String? playing = _playback.videoId;
+    if (playing != null && playing != widget.videoId) unawaited(_startPlayback());
+  }
+
   Future<void> _startPlayback() async {
+    if (_starting) return;
+    _starting = true;
+    try {
+      await _openVideo();
+    } finally {
+      _starting = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _openVideo() async {
     // Re-entering the same video from the mini player: keep the position.
     if (_playback.videoId == widget.videoId && !_playback.snapshot.hasError) {
       return;
@@ -110,23 +151,22 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     if (completed.isNotEmpty) {
       final DownloadRecord record = completed.first;
       if (await File(record.videoPath).exists()) {
-        await _playback.loadLocalFile(
-          widget.videoId,
-          record.videoPath,
-          audioPath: record.audioPath,
-          startAt: resume ?? Duration.zero,
+        unawaited(
+          _playback.loadLocalFile(
+            widget.videoId,
+            record.videoPath,
+            audioPath: record.audioPath,
+            startAt: resume ?? Duration.zero,
+          ),
         );
         return;
       }
     }
-    await _playback.load(
-      widget.videoId,
-      startAt: resume ?? Duration.zero,
-    );
+    unawaited(_playback.load(widget.videoId, startAt: resume ?? Duration.zero));
   }
 
   void _onPlaybackChanged() {
-    final bool ended = _playback.snapshot.isEnded;
+    final bool ended = _ownsPlayback && _playback.snapshot.isEnded;
     if (ended && !_wasEnded) {
       // A finished watch is the strongest completion signal; refresh the
       // personalized feed for when the user returns home.
@@ -136,11 +176,37 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> _saveProgress() async {
-    if (!_recordedStart) return;
+  Future<void> _saveProgress({bool notify = false}) async {
+    if (!_recordedStart || !_ownsPlayback) return;
     final PlaybackSnapshot snapshot = _playback.snapshot;
     if (snapshot.position <= Duration.zero) return;
-    await _library.updateProgress(widget.videoId, snapshot.position, snapshot.duration);
+    await _library.updateProgress(
+      widget.videoId,
+      snapshot.position,
+      snapshot.duration,
+      notify: notify,
+    );
+  }
+
+  Video? _handled;
+
+  void _onMetadata(Video video) {
+    activeAudioHandler?.updateMetadata(video);
+    _playback.markMetadataReceived();
+    if (!_recordedStart) {
+      _recordedStart = true;
+      unawaited(
+        _library.recordWatchStart(
+          video,
+          position: _ownsPlayback ? _playback.snapshot.position : Duration.zero,
+        ),
+      );
+    }
+    // Live metadata arrives after the first resolve; ask the source manager
+    // for the live manifest instead of the VOD streams.
+    if (video.isLive && _ownsPlayback && !_playback.snapshot.isLive) {
+      unawaited(_playback.load(video.id, live: true));
+    }
   }
 
   void _onPipChanged() {
@@ -151,15 +217,20 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     if (!isDesktop) return;
     final bool next = !_pipWindow;
     if (next) {
+      _sizeBeforePip = await windowManager.getSize();
       await windowManager.setMinimumSize(const Size(480, 320));
       await windowManager.setAlwaysOnTop(true);
       await windowManager.setSize(const Size(512, 360));
     } else {
-      await windowManager.setAlwaysOnTop(false);
-      await windowManager.setMinimumSize(const Size(1000, 700));
-      await windowManager.setSize(const Size(1440, 920));
+      await _restoreWindow();
     }
     if (mounted) setState(() => _pipWindow = next);
+  }
+
+  Future<void> _restoreWindow() async {
+    await windowManager.setAlwaysOnTop(false);
+    await windowManager.setSize(_sizeBeforePip ?? const Size(1440, 920));
+    await windowManager.setMinimumSize(const Size(1000, 700));
   }
 
   Future<void> _toggleFullscreen() async {
@@ -186,8 +257,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
 
   Future<void> _toggleLike(Video video) async {
     await _library.toggleLike(video);
-    ref.invalidate(isLikedProvider(video.id));
-    ref.invalidate(recommendationsRevisionProvider);
+    if (mounted) ref.read(recommendationsRevisionProvider.notifier).state++;
   }
 
   Future<void> _subscribe(Channel channel) async {
@@ -198,10 +268,15 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     } else {
       await _library.subscribe(channel);
     }
-    ref.invalidate(isSubscribedProvider(channel.id));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(subscribed ? 'Unsubscribed' : 'Subscribed to ${channel.title}')),
+        SnackBar(
+          content: Text(
+            subscribed
+                ? context.strings.unsubscribedToast
+                : context.strings.subscribedToast(channel.title),
+          ),
+        ),
       );
     }
   }
@@ -209,17 +284,16 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   @override
   void dispose() {
     _progressTimer?.cancel();
-    unawaited(_saveProgress());
+    unawaited(_saveProgress(notify: true));
     _playback.removeListener(_onPlaybackChanged);
     PipService.instance.inPip.removeListener(_onPipChanged);
-    PipService.instance.onToggleAction = null;
-    PipService.instance.onCloseAction = null;
-    unawaited(PipService.instance.setEnabled(false));
-    if (isDesktop && _pipWindow) {
-      unawaited(windowManager.setAlwaysOnTop(false));
-      unawaited(windowManager.setMinimumSize(const Size(1000, 700)));
-      unawaited(windowManager.setSize(const Size(1440, 920)));
+    // A page below this one may already have taken picture-in-picture back.
+    if (PipService.instance.onToggleAction == _pipToggle) {
+      PipService.instance.onToggleAction = null;
+      PipService.instance.onCloseAction = null;
+      unawaited(PipService.instance.setEnabled(false));
     }
+    if (isDesktop && _pipWindow) unawaited(_restoreWindow());
     // The controller is app-wide (mini player); do not dispose it here.
     if (isAndroid) {
       unawaited(SystemChrome.setPreferredOrientations(<DeviceOrientation>[
@@ -245,30 +319,28 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
           channelTitle: '',
         );
 
-    ref.listen<AsyncValue<Video>>(videoProvider(widget.videoId), (AsyncValue<Video>? previous, AsyncValue<Video> next) {
-      final Video? value = next.valueOrNull;
-      if (value == null) return;
-      activeAudioHandler?.updateMetadata(value);
-      _playback.markMetadataReceived();
-      if (!_recordedStart) {
-        _recordedStart = true;
-        unawaited(_library.recordWatchStart(value, position: _playback.snapshot.position));
-      }
-      // Live metadata arrives after the first resolve; ask the source manager
-      // for the live manifest instead of the VOD streams.
-      if (value.isLive && !_playback.snapshot.isLive) {
-        unawaited(_playback.load(value.id, live: true));
-      }
-    });
+    // The details can already be loaded when the page opens, so this cannot
+    // rely on a change alone.
+    final Video? loaded = videoAsync.valueOrNull;
+    if (loaded != null && !identical(loaded, _handled)) {
+      _handled = loaded;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onMetadata(loaded);
+      });
+    }
 
-    final Widget player = PlayerView(
-      controller: _playback,
-      fullscreen: _fullscreen,
-      title: video.title,
-      zettiSoundEnabled: ref.watch(settingsControllerProvider.select((s) => s.zettiSound)),
-      onToggleFullscreen: () => unawaited(_toggleFullscreen()),
-      onRetry: () => unawaited(_playback.retry()),
-    );
+    final Widget player = _ownsPlayback
+        ? PlayerView(
+            controller: _playback,
+            fullscreen: _fullscreen,
+            title: video.title,
+            zettiSoundEnabled: ref.watch(
+              settingsControllerProvider.select((AppSettings s) => s.zettiSound),
+            ),
+            onToggleFullscreen: () => unawaited(_toggleFullscreen()),
+            onRetry: () => unawaited(_playback.retry()),
+          )
+        : _IdlePlayer(onPlay: _starting ? null : () => unawaited(_startPlayback()));
 
     // Android system PiP: texture only, the tiny window shows nothing else.
     if (PipService.instance.inPip.value) {
@@ -310,7 +382,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                   top: 8,
                   right: 8,
                   child: IconButton(
-                    tooltip: 'Restore window (Esc)',
+                    tooltip: '${context.strings.restoreWindow} (Esc)',
                     onPressed: () => unawaited(_togglePipWindow()),
                     style: IconButton.styleFrom(backgroundColor: const Color(0xAA000000)),
                     icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white, size: 18),
@@ -358,7 +430,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
               icon: const Icon(Icons.arrow_back_rounded),
             ),
             title: Text(
-              video.title.isEmpty ? 'Video' : video.title,
+              video.title.isEmpty ? context.strings.video : video.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall,
@@ -366,7 +438,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
             actions: <Widget>[
               if (isDesktop)
                 IconButton(
-                  tooltip: 'Mini window',
+                  tooltip: context.strings.miniWindow,
                   onPressed: () => unawaited(_togglePipWindow()),
                   icon: const Icon(Icons.picture_in_picture_alt_outlined, size: 19),
                 ),
@@ -405,11 +477,12 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                           onLike: () => _toggleLike(value),
                           onShare: () => showShareVideoDialog(context: context, video: value),
                           onCopy: () => copyVideoLink(context, value),
+                          onSave: () => showSaveToPlaylistSheet(context: context, video: value),
                           downloaded:
                               ref.watch(downloadedIdsProvider).valueOrNull?.contains(value.id) ?? false,
                           onDownload: () {
                             if (ref.read(downloadedIdsProvider).valueOrNull?.contains(value.id) ?? false) {
-                              context.go('/library?tab=downloaded');
+                              openLibrary(context, ref, LibraryTab.downloaded);
                             } else {
                               showDownloadSheet(context: context, ref: ref, video: value);
                             }
@@ -455,8 +528,8 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
         return <Widget>[
           SliverToBoxAdapter(
             child: ZSectionHeader(
-              title: 'Recommended for you',
-              subtitle: 'Based on what you watch — only on this device',
+              title: context.strings.forYou,
+              subtitle: context.strings.forYouSubtitle,
             ),
           ),
           SliverVideoGrid(
@@ -478,10 +551,10 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     return <Widget>[
       SliverToBoxAdapter(
         child: ZSectionHeader(
-          title: 'More from ${videoAsync.valueOrNull?.channelTitle ?? 'this channel'}',
+          title: context.strings.moreFrom(videoAsync.valueOrNull?.channelTitle ?? ''),
           trailing: TextButton(
             onPressed: () => context.push('/channel/$channelId'),
-            child: const Text('Open channel'),
+            child: Text(context.strings.openChannel),
           ),
         ),
       ),
@@ -534,6 +607,31 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   }
 }
 
+/// Stands in while the shared player belongs to another video or is stopped.
+class _IdlePlayer extends StatelessWidget {
+  const _IdlePlayer({required this.onPlay});
+
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: Colors.black,
+      child: Center(
+        child: onPlay == null
+            ? const SizedBox.shrink()
+            : IconButton(
+                tooltip: context.strings.play,
+                onPressed: onPlay,
+                iconSize: 44,
+                color: Colors.white,
+                icon: const Icon(Icons.play_arrow_rounded),
+              ),
+      ),
+    );
+  }
+}
+
 class _VideoDetails extends StatelessWidget {
   const _VideoDetails({
     required this.video,
@@ -542,6 +640,7 @@ class _VideoDetails extends StatelessWidget {
     required this.onLike,
     required this.onShare,
     required this.onCopy,
+    required this.onSave,
     required this.downloaded,
     required this.onDownload,
     required this.onChannel,
@@ -557,6 +656,7 @@ class _VideoDetails extends StatelessWidget {
   final VoidCallback onLike;
   final VoidCallback onShare;
   final VoidCallback onCopy;
+  final VoidCallback onSave;
   final bool downloaded;
   final VoidCallback onDownload;
   final VoidCallback onChannel;
@@ -568,9 +668,18 @@ class _VideoDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
     final bool liked = likedAsync.valueOrNull ?? false;
     final bool subscribed = subscribedAsync?.valueOrNull ?? false;
     final Channel? channel = channelAsync?.valueOrNull;
+    final String channelTitle = channel?.title ?? video.channelTitle;
+    final String subscribers = channel == null
+        ? ''
+        : subscriberLabel(
+            strings,
+            count: channel.subscriberCount,
+            hidden: channel.hiddenSubscriberCount,
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -579,9 +688,9 @@ class _VideoDetails extends StatelessWidget {
         const SizedBox(height: ZSpace.xs),
         Text(
           <String>[
-            if (video.viewCount != null) viewLabel(video.viewCount),
-            if (video.publishedAt != null) relativeTime(video.publishedAt),
-            if (video.isLive) 'Live now',
+            if (video.viewCount != null) viewLabel(strings, video.viewCount),
+            if (video.publishedAt != null) relativeTime(strings, video.publishedAt),
+            if (video.isLive) strings.liveNow,
           ].join('  ·  '),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
         ),
@@ -603,15 +712,12 @@ class _VideoDetails extends StatelessWidget {
                   borderRadius: BorderRadius.circular(ZRadius.pill),
                   child: Row(
                     children: <Widget>[
-                      ClipOval(
-                        child: SizedBox.square(
-                          dimension: 44,
-                          child: ZNetworkImage(
-                            url: (channel != null && channel.avatarUrl.isNotEmpty)
-                                ? channel.avatarUrl
-                                : video.channelAvatarUrl,
-                          ),
-                        ),
+                      ZAvatar(
+                        url: (channel != null && channel.avatarUrl.isNotEmpty)
+                            ? channel.avatarUrl
+                            : video.channelAvatarUrl,
+                        name: channelTitle,
+                        size: 44,
                       ),
                       const SizedBox(width: ZSpace.sm),
                       Flexible(
@@ -620,15 +726,15 @@ class _VideoDetails extends StatelessWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
                             Text(
-                              channel?.title ??
-                                  (video.channelTitle.isEmpty ? 'Unknown channel' : video.channelTitle),
+                              channelTitle.isEmpty ? strings.unknownChannel : channelTitle,
                               style: Theme.of(context).textTheme.titleSmall,
-                              maxLines: 1,
+                              // With large text two lines would break inside a word.
+                              maxLines: MediaQuery.textScalerOf(context).scale(10) > 12 ? 1 : 2,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if ((channel?.subscriberLabel ?? '').isNotEmpty)
+                            if (subscribers.isNotEmpty)
                               Text(
-                                channel!.subscriberLabel,
+                                subscribers,
                                 style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -642,9 +748,22 @@ class _VideoDetails extends StatelessWidget {
               ),
               if (video.channelId.isNotEmpty) const SizedBox(width: ZSpace.sm),
               if (video.channelId.isNotEmpty)
-                FilledButton.tonal(
-                  onPressed: onSubscribe,
-                  child: Text(subscribed ? context.strings.subscribed : context.strings.subscribe),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+                  child: FilledButton(
+                    onPressed: onSubscribe,
+                    style: subscribed
+                        ? FilledButton.styleFrom(
+              backgroundColor: c.surfaceRaised,
+              foregroundColor: c.text,
+              side: BorderSide(color: c.border),
+            )
+                        : null,
+                    child: Text(
+                      subscribed ? strings.subscribed : strings.subscribe,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -662,8 +781,13 @@ class _VideoDetails extends StatelessWidget {
             ),
             _ActionButton(
               icon: downloaded ? Icons.download_done_rounded : Icons.download_rounded,
-              label: downloaded ? 'Downloaded' : 'Download',
+              label: downloaded ? strings.downloaded : strings.download,
               onTap: onDownload,
+            ),
+            _ActionButton(
+              icon: Icons.playlist_add_rounded,
+              label: strings.saveToPlaylist,
+              onTap: onSave,
             ),
             _ActionButton(
               icon: Icons.share_outlined,
@@ -672,7 +796,7 @@ class _VideoDetails extends StatelessWidget {
             ),
             _ActionButton(
               icon: Icons.link_rounded,
-              label: 'Copy Zentro link',
+              label: strings.copyLink,
               onTap: onCopy,
             ),
           ],
@@ -702,7 +826,7 @@ class _VideoDetails extends StatelessWidget {
                 const SizedBox(height: ZSpace.xs),
                 TextButton(
                   onPressed: onToggleDescription,
-                  child: Text(expanded ? 'Show less' : 'Show more'),
+                  child: Text(expanded ? strings.showLess : strings.showMore),
                 ),
               ],
             ),
@@ -798,7 +922,7 @@ class _MetadataError extends StatelessWidget {
           const SizedBox(width: ZSpace.sm),
           Expanded(
             child: Text(
-              userFailureMessage(error),
+              failureText(context.strings, error),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textSecondary),
             ),
           ),

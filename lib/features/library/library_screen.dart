@@ -8,27 +8,55 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/downloads/download_manager.dart';
+import '../../data/local/daos/library_dao.dart';
 import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
-import '../channel/channel_screen.dart';
 import '../common/actions.dart';
-import '../home/home_screen.dart';
+import '../common/playlist_sheet.dart';
+import '../common/video_row.dart';
 import 'downloaded_tab.dart';
 
-final likedProvider = FutureProvider.autoDispose<List<Video>>((Ref ref) {
-  return ref.watch(libraryRepositoryProvider).likedVideos();
+enum LibraryTab { history, liked, playlists, subscriptions, downloaded }
+
+/// Set by other screens that want the library open at a certain tab.
+final StateProvider<LibraryTab?> _requestedTabProvider = StateProvider<LibraryTab?>(
+  (Ref ref) => null,
+);
+
+void openLibrary(BuildContext context, WidgetRef ref, LibraryTab tab) {
+  ref.read(_requestedTabProvider.notifier).state = tab;
+  context.go('/library');
+}
+
+/// How many rows a tab shows; it grows with "Load more".
+final _limitProvider = StateProvider.autoDispose.family<int, LibraryTab>((Ref ref, LibraryTab tab) => _pageSize);
+const int _pageSize = 100;
+
+typedef _Part<T> = ({List<T> items, int total});
+
+final _likedProvider = FutureProvider.autoDispose<_Part<Video>>((Ref ref) async {
+  ref.watch(libraryRevisionProvider);
+  final library = ref.watch(libraryRepositoryProvider);
+  return (
+    items: await library.likedVideos(limit: ref.watch(_limitProvider(LibraryTab.liked))),
+    total: await library.likeCount(),
+  );
 });
 
-final libraryHistoryProvider = FutureProvider.autoDispose<List<HistoryEntry>>((Ref ref) {
-  return ref.watch(libraryRepositoryProvider).history(limit: 200);
+final _historyProvider = FutureProvider.autoDispose<_Part<HistoryEntry>>((Ref ref) async {
+  ref.watch(libraryRevisionProvider);
+  final library = ref.watch(libraryRepositoryProvider);
+  return (
+    items: await library.history(limit: ref.watch(_limitProvider(LibraryTab.history))),
+    total: await library.historyCount(),
+  );
 });
 
-final subscriptionsProvider = FutureProvider.autoDispose<List<Channel>>((Ref ref) {
+final _subscriptionsProvider = FutureProvider.autoDispose<List<Channel>>((Ref ref) {
+  ref.watch(libraryRevisionProvider);
   return ref.watch(libraryRepositoryProvider).subscriptions();
 });
-
-enum _LibraryTab { history, liked, subscriptions, downloaded }
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -38,22 +66,23 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: _LibraryTab.values.length, vsync: this);
-  bool _queryApplied = false;
+  late final TabController _tabs = TabController(
+    length: LibraryTab.values.length,
+    vsync: this,
+    initialIndex: ref.read(_requestedTabProvider)?.index ?? 0,
+  );
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_queryApplied) return;
-    _queryApplied = true;
-    final String? requested = GoRouterState.of(context).uri.queryParameters['tab'];
-    final _LibraryTab tab = switch (requested) {
-      'downloaded' => _LibraryTab.downloaded,
-      'liked' || 'favorites' => _LibraryTab.liked,
-      'subscriptions' => _LibraryTab.subscriptions,
-      _ => _LibraryTab.history,
-    };
-    _tabs.index = tab.index;
+  void initState() {
+    super.initState();
+    ref.listenManual<LibraryTab?>(_requestedTabProvider, (LibraryTab? _, LibraryTab? tab) {
+      if (tab == null) return;
+      _tabs.index = tab.index;
+      // Cleared, so that the same tab can be asked for again.
+      Future<void>.microtask(() {
+        if (mounted) ref.read(_requestedTabProvider.notifier).state = null;
+      });
+    }, fireImmediately: true);
   }
 
   @override
@@ -62,36 +91,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
     super.dispose();
   }
 
-  void _refreshAll() {
-    ref.invalidate(likedProvider);
-    ref.invalidate(libraryHistoryProvider);
-    ref.invalidate(subscriptionsProvider);
-  }
-
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
     return Column(
       children: <Widget>[
-        ZPageTitle(
-          title: context.strings.library,
-          subtitle: 'History, liked videos and subscriptions — stored only on this device.',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              IconButton(
-                tooltip: 'Refresh library',
-                onPressed: _refreshAll,
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-              ),
-              IconButton(
-                tooltip: context.strings.settings,
-                onPressed: () => context.go('/settings'),
-                icon: const Icon(Icons.settings_outlined, size: 20),
-              ),
-            ],
-          ),
-        ),
+        ZPageTitle(title: strings.library, subtitle: strings.libraryHint),
         Align(
           alignment: Alignment.centerLeft,
           child: TabBar(
@@ -100,10 +106,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
             tabAlignment: TabAlignment.start,
             padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm),
             tabs: <Widget>[
-              Tab(text: 'History'),
-              Tab(text: 'Liked'),
-              Tab(text: 'Subscriptions'),
-              Tab(text: 'Downloaded'),
+              Tab(text: strings.history),
+              Tab(text: strings.liked),
+              Tab(text: strings.playlists),
+              Tab(text: strings.subscriptions),
+              Tab(text: strings.downloaded),
             ],
           ),
         ),
@@ -114,6 +121,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
             children: const <Widget>[
               _HistoryTab(),
               _LikedTab(),
+              _PlaylistsTab(),
               _SubscriptionsTab(),
               DownloadedTab(),
             ],
@@ -124,140 +132,213 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
   }
 }
 
-class _LikedTab extends ConsumerWidget {
-  const _LikedTab();
+class _LoadMore extends ConsumerWidget {
+  const _LoadMore({required this.tab});
+
+  final LibraryTab tab;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<Video>> liked = ref.watch(likedProvider);
-    final ZScheme c = ZScheme.of(context);
-    return RefreshIndicator(
-      color: c.accent,
-      onRefresh: () async => ref.invalidate(likedProvider),
-      child: liked.when(
-        data: (List<Video> videos) {
-          if (videos.isEmpty) {
-            return const CustomScrollView(
-              physics: AlwaysScrollableScrollPhysics(),
-              slivers: <Widget>[
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: ZEmptyState(
-                    icon: Icons.thumb_up_outlined,
-                    title: 'No liked videos yet',
-                    message: 'Tap the thumb on a video and it will be kept here, on this device.',
-                  ),
-                ),
-              ],
-            );
-          }
-          return CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: <Widget>[
-              const SliverToBoxAdapter(child: SizedBox(height: ZSpace.md)),
-              SliverVideoGrid(
-                videos: videos,
-                downloadedIds: ref.watch(downloadedIdsProvider).valueOrNull ?? const <String>{},
-                onTap: (Video video) => context.push('/watch/${video.id}'),
-                onMore: (Video video) => showVideoActions(context: context, ref: ref, video: video),
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
-            ],
-          );
-        },
-        loading: () => const CustomScrollView(
-          slivers: <Widget>[
-            SliverToBoxAdapter(child: SizedBox(height: ZSpace.lg)),
-            SliverToBoxAdapter(child: _LibraryGridSkeleton()),
-          ],
-        ),
-        error: (Object error, StackTrace stack) => CustomScrollView(
-          slivers: <Widget>[
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: ZErrorView(error: error, onRetry: () => ref.invalidate(likedProvider)),
-            ),
-          ],
+    return Padding(
+      padding: const EdgeInsets.all(ZSpace.lg),
+      child: Center(
+        child: FilledButton.tonal(
+          onPressed: () => ref.read(_limitProvider(tab).notifier).state += _pageSize,
+          child: Text(context.strings.loadMore),
         ),
       ),
     );
   }
 }
+
+class _LikedTab extends ConsumerWidget {
+  const _LikedTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return ref.watch(_likedProvider).when(
+      skipLoadingOnReload: true,
+      data: (_Part<Video> liked) {
+        if (liked.items.isEmpty) {
+          return ZEmptyState(
+            icon: Icons.thumb_up_outlined,
+            title: context.strings.noLikes,
+            message: context.strings.noLikesHint,
+          );
+        }
+        return CustomScrollView(
+          slivers: <Widget>[
+            const SliverToBoxAdapter(child: SizedBox(height: ZSpace.md)),
+            SliverVideoGrid(
+              videos: liked.items,
+              downloadedIds: ref.watch(downloadedIdsProvider).valueOrNull ?? const <String>{},
+              onIncomplete: (Video v) => ref.read(videoDetailsLoaderProvider).request(v.id),
+              onTap: (Video video) => context.push('/watch/${video.id}'),
+              onMore: (Video video) => showVideoActions(context: context, ref: ref, video: video),
+            ),
+            if (liked.items.length < liked.total)
+              const SliverToBoxAdapter(child: _LoadMore(tab: LibraryTab.liked)),
+            const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
+          ],
+        );
+      },
+      loading: () => const _RowsSkeleton(),
+      error: (Object error, StackTrace _) =>
+          ZErrorView(error: error, onRetry: () => ref.invalidate(_likedProvider)),
+    );
+  }
+}
+
+class _PlaylistsTab extends ConsumerWidget {
+  const _PlaylistsTab();
+
+  Future<void> _create(BuildContext context, WidgetRef ref) async {
+    final String? name = await askPlaylistName(
+      context,
+      title: context.strings.newPlaylist,
+      action: context.strings.save,
+    );
+    if (name != null) await ref.read(libraryRepositoryProvider).createPlaylist(name: name);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
+    return ref.watch(playlistsProvider).when(
+      skipLoadingOnReload: true,
+      data: (List<LocalPlaylist> all) {
+        // The built-in list only takes up room once it holds something.
+        final List<LocalPlaylist> playlists = <LocalPlaylist>[
+          for (final LocalPlaylist p in all)
+            if (p.id != LibraryDao.watchLaterId || p.itemCount > 0) p,
+        ];
+        if (playlists.isEmpty) {
+          return ZEmptyState(
+            icon: Icons.playlist_add_rounded,
+            title: strings.noPlaylists,
+            message: strings.noPlaylistsHint,
+            actionLabel: strings.newPlaylist,
+            onAction: () => _create(context, ref),
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.symmetric(vertical: ZSpace.sm),
+          children: <Widget>[
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
+              leading: const Icon(Icons.add_rounded),
+              title: Text(strings.newPlaylist),
+              onTap: () => _create(context, ref),
+            ),
+            for (final LocalPlaylist p in playlists)
+              InkWell(
+                onTap: () => context.push('/my-playlist/${Uri.encodeComponent(p.id)}'),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg, vertical: ZSpace.xs),
+                  child: Row(
+                    children: <Widget>[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(ZRadius.sm),
+                        child: SizedBox(
+                          width: 112,
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: p.thumbnailUrl.isEmpty
+                                ? ColoredBox(
+                                    color: c.surfaceAlt,
+                                    child: Icon(Icons.playlist_play_rounded, color: c.textMuted),
+                                  )
+                                : ZNetworkImage(url: p.thumbnailUrl),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: ZSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(
+                              playlistTitle(strings, p),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              videoCountLabel(strings, p.itemCount),
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            const SizedBox(height: ZSpace.xxl),
+          ],
+        );
+      },
+      loading: () => const _RowsSkeleton(),
+      error: (Object error, StackTrace _) =>
+          ZErrorView(error: error, onRetry: () => ref.invalidate(playlistsProvider)),
+    );
+  }
+}
+
 class _SubscriptionsTab extends ConsumerWidget {
   const _SubscriptionsTab();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<Channel>> subscriptions = ref.watch(subscriptionsProvider);
-    final ZScheme c = ZScheme.of(context);
-    return RefreshIndicator(
-      color: c.accent,
-      onRefresh: () async => ref.invalidate(subscriptionsProvider),
-      child: subscriptions.when(
-        data: (List<Channel> channels) {
-          if (channels.isEmpty) {
-            return CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: <Widget>[
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: ZEmptyState(
-                    icon: Icons.subscriptions_outlined,
-                    title: context.strings.emptySubscriptions,
-                    message: context.strings.emptySubscriptionsHint,
-                  ),
-                ),
-              ],
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg, vertical: ZSpace.sm),
-            itemCount: channels.length,
-            separatorBuilder: (_, _) => const Divider(indent: 72),
-            itemBuilder: (BuildContext context, int index) {
-              final Channel channel = channels[index];
-              return ZChannelCard(
-                channel: channel,
-                onTap: () => context.push('/channel/${channel.id}'),
-                trailing: IconButton(
-                  tooltip: context.strings.unsubscribe,
-                  onPressed: () async {
-                    await ref.read(libraryRepositoryProvider).unsubscribe(channel.id);
-                    ref.invalidate(subscriptionsProvider);
-                    ref.invalidate(channelSubscribedProvider(channel.id));
-                  },
-                  icon: const Icon(Icons.notifications_active_outlined, size: 19),
-                ),
-              );
-            },
+    final AppStrings strings = context.strings;
+    return ref.watch(_subscriptionsProvider).when(
+      skipLoadingOnReload: true,
+      data: (List<Channel> channels) {
+        if (channels.isEmpty) {
+          return ZEmptyState(
+            icon: Icons.subscriptions_outlined,
+            title: strings.emptySubscriptions,
+            message: strings.emptySubscriptionsHint,
           );
-        },
-        loading: () => ListView.separated(
-          padding: const EdgeInsets.all(ZSpace.lg),
-          itemCount: 8,
-          separatorBuilder: (_, _) => const SizedBox(height: ZSpace.md),
-          itemBuilder: (_, _) => const Row(
-            children: <Widget>[
-              ZShimmer(width: 56, height: 56, borderRadius: 28),
-              SizedBox(width: ZSpace.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    ZShimmer(width: 180, height: 15),
-                    SizedBox(height: 6),
-                    ZShimmer(width: 110, height: 11),
-                  ],
-                ),
+        }
+        return ListView.separated(
+          padding: const EdgeInsets.fromLTRB(ZSpace.md, ZSpace.sm, ZSpace.md, ZSpace.xxl),
+          itemCount: channels.length,
+          separatorBuilder: (_, _) => const Divider(indent: 80),
+          itemBuilder: (BuildContext context, int index) {
+            final Channel channel = channels[index];
+            return ZChannelCard(
+              channel: channel,
+              onTap: () => context.push('/channel/${channel.id}'),
+              trailing: IconButton(
+                tooltip: strings.unsubscribe,
+                onPressed: () async {
+                  final library = ref.read(libraryRepositoryProvider);
+                  await library.unsubscribe(channel.id);
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      SnackBar(
+                        content: Text(strings.unsubscribedToast),
+                        action: SnackBarAction(
+                          label: strings.undo,
+                          onPressed: () => unawaited(library.subscribe(channel)),
+                        ),
+                      ),
+                    );
+                },
+                icon: const Icon(Icons.person_remove_outlined, size: 19),
               ),
-            ],
-          ),
-        ),
-        error: (Object error, StackTrace stack) => ZErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(subscriptionsProvider),
-        ),
-      ),
+            );
+          },
+        );
+      },
+      loading: () => const _RowsSkeleton(),
+      error: (Object error, StackTrace _) =>
+          ZErrorView(error: error, onRetry: () => ref.invalidate(_subscriptionsProvider)),
     );
   }
 }
@@ -267,238 +348,123 @@ class _HistoryTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final AsyncValue<List<HistoryEntry>> history = ref.watch(libraryHistoryProvider);
-    final ZScheme c = ZScheme.of(context);
-    return RefreshIndicator(
-      color: c.accent,
-      onRefresh: () async => ref.invalidate(libraryHistoryProvider),
-      child: history.when(
-        data: (List<HistoryEntry> entries) {
-          if (entries.isEmpty) {
-            return CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: <Widget>[
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: ZEmptyState(
-                    icon: Icons.history_rounded,
-                    title: context.strings.emptyHistory,
-                    message: context.strings.emptyHistoryHint,
-                  ),
-                ),
-              ],
-            );
-          }
-          return CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: <Widget>[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.md, ZSpace.lg, 0),
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Text(
-                          '${entries.length} watched videos',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      TextButton.icon(
-                        onPressed: () async {
-                          final bool confirmed = await _confirmClearHistory(context);
-                          if (confirmed) {
-                            await ref.read(libraryRepositoryProvider).clearHistory();
-                            ref.invalidate(libraryHistoryProvider);
-                            ref.invalidate(homeContinueProvider);
-                          }
-                        },
-                        icon: const Icon(Icons.delete_sweep_outlined, size: 17),
-                        label: Text(context.strings.clearAllHistory),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              SliverList.separated(
-                itemCount: entries.length,
-                separatorBuilder: (_, _) => const Divider(indent: 176),
-                itemBuilder: (BuildContext context, int index) {
-                  final HistoryEntry entry = entries[index];
-                  return _HistoryRow(
-                    entry: entry,
-                    onTap: () => context.push('/watch/${entry.video.id}'),
-                    onRemove: () async {
-                      await ref.read(libraryRepositoryProvider).removeHistory(entry.video.id);
-                      ref.invalidate(libraryHistoryProvider);
-                      ref.invalidate(homeContinueProvider);
-                    },
-                    onMore: () => showVideoActions(context: context, ref: ref, video: entry.video),
-                  );
-                },
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
-            ],
+    final AppStrings strings = context.strings;
+    return ref.watch(_historyProvider).when(
+      skipLoadingOnReload: true,
+      data: (_Part<HistoryEntry> history) {
+        final List<HistoryEntry> entries = history.items;
+        if (entries.isEmpty) {
+          return ZEmptyState(
+            icon: Icons.history_rounded,
+            title: strings.emptyHistory,
+            message: strings.emptyHistoryHint,
           );
-        },
-        loading: () => ListView.separated(
-          padding: const EdgeInsets.all(ZSpace.lg),
-          itemCount: 8,
-          separatorBuilder: (_, _) => const SizedBox(height: ZSpace.md),
-          itemBuilder: (_, _) => const Row(
-            children: <Widget>[
-              ZShimmer(width: 140, height: 79, borderRadius: ZRadius.sm),
-              SizedBox(width: ZSpace.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        }
+        return CustomScrollView(
+          slivers: <Widget>[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.md, ZSpace.lg, 0),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: ZSpace.md,
                   children: <Widget>[
-                    ZShimmer(width: 220, height: 14),
-                    SizedBox(height: 7),
-                    ZShimmer(width: 130, height: 11),
+                    Text(
+                      strings.watchedCount(history.total),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    TextButton.icon(
+                      onPressed: () async {
+                        if (!await confirmClearHistory(context)) return;
+                        await ref.read(libraryRepositoryProvider).clearHistory();
+                        ref.read(recommendationsRevisionProvider.notifier).state++;
+                      },
+                      icon: const Icon(Icons.delete_sweep_outlined, size: 17),
+                      label: Text(strings.clearHistory),
+                    ),
                   ],
                 ),
               ),
-            ],
+            ),
+            SliverList.separated(
+              itemCount: entries.length,
+              separatorBuilder: (_, _) => const Divider(indent: ZSpace.lg, endIndent: ZSpace.lg),
+              itemBuilder: (BuildContext context, int index) {
+                final HistoryEntry entry = entries[index];
+                if (entry.video.title.isEmpty) {
+                  ref.read(videoDetailsLoaderProvider).request(entry.video.id);
+                }
+                return VideoListRow(
+                  video: entry.video,
+                  progress: entry.progress,
+                  note: relativeTime(strings, entry.watchedAt),
+                  removeTooltip: strings.removeFromHistory,
+                  onTap: () => context.push('/watch/${entry.video.id}'),
+                  onRemove: () =>
+                      unawaited(ref.read(libraryRepositoryProvider).removeHistory(entry.video.id)),
+                  onMore: () => showVideoActions(context: context, ref: ref, video: entry.video),
+                );
+              },
+            ),
+            if (entries.length < history.total)
+              const SliverToBoxAdapter(child: _LoadMore(tab: LibraryTab.history)),
+            const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
+          ],
+        );
+      },
+      loading: () => const _RowsSkeleton(),
+      error: (Object error, StackTrace _) =>
+          ZErrorView(error: error, onRetry: () => ref.invalidate(_historyProvider)),
+    );
+  }
+}
+
+class _RowsSkeleton extends StatelessWidget {
+  const _RowsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      padding: const EdgeInsets.all(ZSpace.lg),
+      itemCount: 8,
+      separatorBuilder: (_, _) => const SizedBox(height: ZSpace.md),
+      itemBuilder: (_, _) => const Row(
+        children: <Widget>[
+          ZShimmer(width: 112, height: 63, borderRadius: ZRadius.sm),
+          SizedBox(width: ZSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                ZShimmer(width: 180, height: 14),
+                SizedBox(height: 7),
+                ZShimmer(width: 110, height: 11),
+              ],
+            ),
           ),
-        ),
-        error: (Object error, StackTrace stack) => ZErrorView(
-          error: error,
-          onRetry: () => ref.invalidate(libraryHistoryProvider),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _HistoryRow extends StatelessWidget {
-  const _HistoryRow({
-    required this.entry,
-    required this.onTap,
-    required this.onRemove,
-    required this.onMore,
-  });
-
-  final HistoryEntry entry;
-  final VoidCallback onTap;
-  final VoidCallback onRemove;
-  final VoidCallback onMore;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZScheme c = ZScheme.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg, vertical: ZSpace.sm),
-        child: Row(
-          children: <Widget>[
-            ClipRRect(
-              borderRadius: BorderRadius.circular(ZRadius.sm),
-              child: SizedBox(
-                width: 140,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: <Widget>[
-                      ZNetworkImage(url: entry.video.thumbnailUrl),
-                      if (entry.progress > 0)
-                        Align(
-                          alignment: Alignment.bottomCenter,
-                          child: LinearProgressIndicator(
-                            value: entry.progress,
-                            minHeight: 3,
-                            backgroundColor: Colors.black26,
-                            valueColor: AlwaysStoppedAnimation<Color>(c.accent),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: ZSpace.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    entry.video.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${entry.video.channelTitle}  ·  ${relativeTime(entry.watchedAt)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: 'Remove from history',
-              onPressed: onRemove,
-              icon: const Icon(Icons.close_rounded, size: 18),
-            ),
-            IconButton(
-              tooltip: context.strings.more,
-              onPressed: onMore,
-              icon: const Icon(Icons.more_horiz_rounded, size: 19),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _LibraryGridSkeleton extends StatelessWidget {
-  const _LibraryGridSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 320,
-          mainAxisSpacing: ZSpace.lg,
-          crossAxisSpacing: ZSpace.md,
-          childAspectRatio: 0.94,
-        ),
-        itemCount: 6,
-        itemBuilder: (_, _) => const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            AspectRatio(aspectRatio: 16 / 9, child: ZShimmer(borderRadius: ZRadius.md)),
-            SizedBox(height: ZSpace.sm),
-            ZShimmer(width: 200, height: 14),
-            SizedBox(height: 6),
-            ZShimmer(width: 120, height: 11),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-Future<bool> _confirmClearHistory(BuildContext context) async {
+Future<bool> confirmClearHistory(BuildContext context) async {
+  final AppStrings strings = context.strings;
   final bool? confirmed = await showDialog<bool>(
     context: context,
     builder: (BuildContext dialogContext) => AlertDialog(
-      title: const Text('Clear watch history?'),
-      content: const Text('This removes watch history and resume points from this device. Likes and subscriptions are kept.'),
+      title: Text('${strings.clearHistory}?'),
+      content: Text(strings.clearHistoryText),
       actions: <Widget>[
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(context.strings.cancel)),
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(strings.cancel)),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: ZScheme.of(dialogContext).danger),
+          style: FilledButton.styleFrom(
+            backgroundColor: ZScheme.of(dialogContext).danger,
+            foregroundColor: Colors.white,
+          ),
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: const Text('Clear history'),
+          child: Text(strings.clear),
         ),
       ],
     ),

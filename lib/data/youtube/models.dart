@@ -1,4 +1,3 @@
-import '../../core/formatters.dart';
 
 /// Drops impossible publish dates from legacy cached rows (epoch/negative
 /// timestamps written for live items before the source switch).
@@ -245,15 +244,6 @@ class Channel {
     }
     return '';
   }
-
-  String get subscriberLabel {
-    if (hiddenSubscriberCount) return 'Subscribers hidden';
-    if (subscriberCount == null) return '';
-    return '${compactCount(subscriberCount)} subscribers';
-  }
-
-  String get videoCountLabel =>
-      videoCount == null ? '' : '${compactCount(videoCount)} videos';
 
   Map<String, Object?> toDb() => <String, Object?>{
     'id': id,

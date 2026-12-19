@@ -153,7 +153,7 @@ class ExplodeSource implements VideoSource {
           id: entry.key,
           label: entry.value.audioTrack?.displayName.isNotEmpty == true
               ? entry.value.audioTrack!.displayName
-              : (entry.key == 'default' ? 'Default audio' : languageName(entry.key)),
+              : (entry.key == 'default' ? '' : languageName(entry.key)),
           languageCode: entry.value.audioTrack?.id,
           url: entry.value.url.toString(),
           bitrate: entry.value.bitrate.bitsPerSecond,

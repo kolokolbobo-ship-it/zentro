@@ -11,6 +11,7 @@ import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../common/actions.dart';
+import '../common/video_row.dart';
 
 final remotePlaylistProvider = FutureProvider.autoDispose.family<Playlist, String>((Ref ref, String id) {
   return ref.watch(catalogRepositoryProvider).playlist(id);
@@ -21,7 +22,6 @@ final remotePlaylistVideosProvider = FutureProvider.autoDispose.family<Page<Vide
 });
 
 /// Read-only view of a remote playlist (from search or a channel page).
-/// Zentro no longer has local playlists; this screen only browses content.
 class RemotePlaylistScreen extends ConsumerStatefulWidget {
   const RemotePlaylistScreen({super.key, required this.playlistId});
 
@@ -69,6 +69,7 @@ class _RemotePlaylistScreenState extends ConsumerState<RemotePlaylistScreen> {
             backgroundColor: c.bg,
             surfaceTintColor: Colors.transparent,
             leading: IconButton(
+              tooltip: context.strings.back,
               onPressed: () {
                 if (context.canPop()) {
                   context.pop();
@@ -78,14 +79,14 @@ class _RemotePlaylistScreenState extends ConsumerState<RemotePlaylistScreen> {
               },
               icon: const Icon(Icons.arrow_back_rounded),
             ),
-            title: Text(playlist.valueOrNull?.title ?? 'Playlist'),
+            title: Text(context.strings.playlist),
           ),
           SliverToBoxAdapter(
             child: playlist.when(
               data: (Playlist value) => _PlaylistHeader(
                 name: value.title,
                 description: value.description,
-                count: value.itemCount ?? videos.valueOrNull?.items.length ?? 0,
+                count: value.itemCount,
                 coverUrl: value.thumbnailUrl,
                 subtitle: value.channelTitle,
               ),
@@ -107,19 +108,19 @@ class _RemotePlaylistScreenState extends ConsumerState<RemotePlaylistScreen> {
               final List<Video> items = <Video>[...page.items, ..._extra];
               _nextToken = _extra.isEmpty ? page.nextPageToken : _nextToken;
               if (items.isEmpty) {
-                return const SliverToBoxAdapter(
+                return SliverToBoxAdapter(
                   child: ZEmptyState(
                     icon: Icons.playlist_remove_rounded,
-                    title: 'This playlist has no available videos',
+                    title: context.strings.playlistEmpty,
                   ),
                 );
               }
               return SliverList.separated(
                 itemCount: items.length,
-                separatorBuilder: (_, _) => const Divider(indent: 148),
+                separatorBuilder: (_, _) => const Divider(indent: ZSpace.lg, endIndent: ZSpace.lg),
                 itemBuilder: (BuildContext context, int index) {
                   final Video video = items[index];
-                  return _PlaylistVideoRow(
+                  return VideoListRow(
                     video: video,
                     index: index + 1,
                     onTap: () => context.push('/watch/${video.id}'),
@@ -153,7 +154,7 @@ class _RemotePlaylistScreenState extends ConsumerState<RemotePlaylistScreen> {
                     onPressed: _loadingMore ? null : _loadMore,
                     child: _loadingMore
                         ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Load more'),
+                        : Text(context.strings.loadMore),
                   ),
                 ),
               ),
@@ -176,7 +177,7 @@ class _PlaylistHeader extends StatelessWidget {
 
   final String name;
   final String description;
-  final int count;
+  final int? count;
   final String coverUrl;
   final String? subtitle;
 
@@ -197,7 +198,7 @@ class _PlaylistHeader extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(ZRadius.md),
             child: SizedBox(
-              width: 156,
+              width: MediaQuery.sizeOf(context).width < 480 ? 112 : 156,
               child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: coverUrl.isEmpty
@@ -233,11 +234,13 @@ class _PlaylistHeader extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
                   ),
                 ],
-                const SizedBox(height: 4),
-                Text(
-                  '$count ${count == 1 ? 'video' : 'videos'}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                ),
+                if (count != null) ...<Widget>[
+                  const SizedBox(height: 4),
+                  Text(
+                    videoCountLabel(context.strings, count),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+                  ),
+                ],
                 if (description.trim().isNotEmpty) ...<Widget>[
                   const SizedBox(height: ZSpace.xs),
                   Text(
@@ -259,78 +262,3 @@ class _PlaylistHeader extends StatelessWidget {
   }
 }
 
-class _PlaylistVideoRow extends StatelessWidget {
-  const _PlaylistVideoRow({
-    required this.video,
-    required this.onTap,
-    required this.onMore,
-    this.index,
-  });
-
-  final Video video;
-  final VoidCallback onTap;
-  final VoidCallback onMore;
-  final int? index;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZScheme c = ZScheme.of(context);
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg, vertical: ZSpace.xs),
-        child: Row(
-          children: <Widget>[
-            if (index != null)
-              SizedBox(
-                width: 28,
-                child: Text(
-                  '$index',
-                  style: TextStyle(color: c.textMuted, fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(ZRadius.sm),
-              child: SizedBox(
-                width: 128,
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: ZNetworkImage(url: video.thumbnailUrl),
-                ),
-              ),
-            ),
-            const SizedBox(width: ZSpace.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    video.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    <String>[
-                      if (video.channelTitle.isNotEmpty) video.channelTitle,
-                      if (video.duration > Duration.zero) formatDuration(video.duration),
-                    ].join('  ·  '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: context.strings.more,
-              onPressed: onMore,
-              icon: const Icon(Icons.more_horiz_rounded, size: 19),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

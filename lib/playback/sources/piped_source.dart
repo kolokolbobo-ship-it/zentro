@@ -191,11 +191,12 @@ class PipedSource implements VideoSource {
       tracks.add(
         PlaybackAudioTrack(
           id: entry.key,
-          label: name ?? (locale != null ? languageName(locale) : (isOriginal ? 'Original' : 'Default audio')),
+          label: name ?? (locale != null ? languageName(locale) : ''),
           languageCode: locale ?? (entry.key == 'default' ? null : entry.key),
           url: entry.value['url'] as String,
           bitrate: asInt(entry.value['bitrate']),
           isDefault: isDefault,
+          isOriginal: isOriginal,
           isDescriptive: isDescriptive,
         ),
       );

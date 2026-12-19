@@ -13,7 +13,8 @@ import 'interest_profile.dart';
 /// - when personalization is off or there are no signals, the feed is the
 ///   plain trending pool (still capped-then-filled so it stays complete).
 abstract final class RecommendationEngine {
-  /// Builds a ranked feed of at most [limit] videos.
+  /// Builds a ranked feed of at most [limit] videos. [byChannel] holds recent
+  /// uploads of favourite channels, keyed by channel id.
   static List<Video> rankFeed({
     required List<Video> trending,
     required Map<String, List<Video>> byCategory,
@@ -22,6 +23,7 @@ abstract final class RecommendationEngine {
     required Set<String> blockedCategoryIds,
     required Set<String> dismissedIds,
     required bool personalizationOn,
+    Map<String, List<Video>> byChannel = const <String, List<Video>>{},
     int limit = 24,
   }) {
     bool excluded(Video video) {
@@ -70,7 +72,7 @@ abstract final class RecommendationEngine {
     }
 
     final List<String> top = profile.topCategories(count: 4);
-    if (top.isEmpty) {
+    if (top.isEmpty && byChannel.values.every((List<Video> pool) => pool.isEmpty)) {
       // Signals exist only at channel level (no category metadata): still
       // personalize channel ordering inside the trending pool.
       final List<MapEntry<String, double>> channels = profile.channelScores.entries
@@ -94,22 +96,37 @@ abstract final class RecommendationEngine {
       return result;
     }
 
-    // Allocate personalized slots proportional to sqrt(score) so one loved
-    // category cannot take the whole feed.
-    final double totalWeight = top.fold<double>(
+    // Topics first, then favourite channels. Each pool gets slots in
+    // proportion to sqrt(score), so one loved interest cannot take the whole
+    // feed.
+    final List<({List<Video> videos, double weight})> sources =
+        <({List<Video> videos, double weight})>[
+          for (final String id in top)
+            (
+              videos: byCategory[id] ?? const <Video>[],
+              weight: math.sqrt(math.max(0, profile.categoryScores[id] ?? 0)),
+            ),
+          for (final MapEntry<String, List<Video>> entry in byChannel.entries)
+            (
+              videos: entry.value,
+              weight: math.sqrt(math.max(0, profile.channelScores[entry.key] ?? 0)),
+            ),
+        ];
+    final double totalWeight = sources.fold<double>(
       0,
-      (double sum, String id) => sum + math.sqrt(profile.categoryScores[id] ?? 0),
+      (double sum, ({List<Video> videos, double weight}) source) => sum + source.weight,
     );
     final int personalizedSlots = (limit * 0.65).round();
-    final Map<String, int> slots = <String, int>{};
-    for (final String id in top) {
-      final double share =
-          totalWeight <= 0 ? 0 : math.sqrt(profile.categoryScores[id] ?? 0) / totalWeight;
-      slots[id] = math.max(2, (personalizedSlots * share).round());
-    }
+    final List<int> slots = <int>[
+      for (final ({List<Video> videos, double weight}) source in sources)
+        math.max(
+          2,
+          totalWeight <= 0 ? 0 : (personalizedSlots * source.weight / totalWeight).round(),
+        ),
+    ];
 
     final List<List<Video>> pools = <List<Video>>[
-      for (final String id in top) byCategory[id] ?? const <Video>[],
+      for (final ({List<Video> videos, double weight}) source in sources) source.videos,
     ];
     final List<int> poolIndex = List<int>.filled(pools.length, 0);
     int trendingIndex = 0;
@@ -120,21 +137,20 @@ abstract final class RecommendationEngine {
       picks++;
     }
 
-    // Round-robin across category pools, with a trending/exploration pick
+    // Round-robin across the pools, with a trending/exploration pick
     // after every second personalized pick.
     while (result.length < limit) {
       bool progressed = false;
       if (picks % 3 != 2) {
         for (int p = 0; p < pools.length && result.length < limit; p++) {
-          final String categoryId = top[p];
-          if ((slots[categoryId] ?? 0) <= 0) continue;
+          if (slots[p] <= 0) continue;
           final List<Video> pool = pools[p];
           while (poolIndex[p] < pool.length) {
             final Video candidate = pool[poolIndex[p]++];
             if (seen.contains(candidate.id) || excluded(candidate) || !channelOk(candidate)) {
               continue;
             }
-            slots[categoryId] = slots[categoryId]! - 1;
+            slots[p]--;
             emitCounted(candidate);
             progressed = true;
             break;

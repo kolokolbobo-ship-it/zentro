@@ -64,7 +64,8 @@ save lives in a local SQLite database on your device.
 
 - Home with trending/topic catalog, Continue Watching and a local
   "For you" recommendation feed derived only from on-device activity
-  (history/likes), with interest management and reset in Settings
+  (history, likes, subscriptions, searches and an optional YouTube import),
+  with interest management and reset in Settings
 - Search for videos, channels and playlists
 - Channel pages (uploads, popular, playlists), subscriptions
 - Watch page with animated persistent Like, share via Zentro links
@@ -73,13 +74,17 @@ save lives in a local SQLite database on your device.
 - Internal mini-player on Windows and Android, system Picture-in-Picture
   and a MediaSession media notification with background playback on Android,
   floating mini-window on Windows
-- Local library: history, liked videos, downloads, search history
-- Backup and restore as plain JSON
-- Interface in English and Russian (first launch follows the device
-  language; other catalog languages keep the English UI)
+- Local library: history, liked videos, playlists, subscriptions, downloads
+- **Import from YouTube**: reads a Google Takeout ZIP on the device (watch and
+  search history, subscriptions, playlists) and builds a starting interest
+  profile. It is not a copy of Google's recommendation algorithm
+- **Zentro Code**: the whole profile in one encrypted `.zentro` file, to move
+  it to another device without an account or a server
+- Backup and restore as plain, unencrypted JSON
+- Interface in 13 languages, switched without a restart
 - Adaptive UI: desktop sidebar, tablet rail, phone bottom navigation
 
-There is no Shorts tab/feed, no favorites/watch-later/playlists UI, and no
+There is no Shorts tab/feed, no favorites/watch-later UI, and no
 "open on YouTube" actions.
 
 ## Using a release build
@@ -141,6 +146,7 @@ No API key is required anymore. Optional defines:
 | --- | --- | --- |
 | `ZENTRO_INNERTUBE_URL` | `http://127.0.0.1:8911` | YouTube.js sidecar base URL |
 | `ZENTRO_SHARE_BASE` | `https://kolokolbobo-ship-it.github.io/zentro` | Site base for share links (`/share/<id>`) |
+| `ZENTRO_DATA_DIR` | empty | Test builds only: keeps the database and downloads in this folder |
 | `ZENTRO_DOWNLOAD_URL` | `https://kolokolbobo-ship-it.github.io/zentro/` | Install page shown via QR in Settings |
 
 ```powershell
@@ -176,20 +182,23 @@ installed for testing. **Never publish a debug-signed build.**
 ```
 lib/
   app/          bootstrap, router (deep-link redirect), adaptive shell, providers
-  core/         failures, formatters, EN/RU strings, cancellation
+  core/         failures, formatters, strings in 13 languages, cancellation
   data/
     youtube/    models, YouTubeDataSource interface,
                 youtubejs_data_source (sidecar + fallback composite),
                 piped_invidious_data_source (Piped/Invidious/innertube browse)
-    local/      SQLite schema (v2), DAOs (videos, channels, library, cache,
-                settings, downloads, likes, recommendations)
+    local/      SQLite schema (v3), DAOs (videos, channels, library, cache,
+                settings, downloads, likes, interests)
     recommendations/  on-device interest profile + ranking engine
     downloads/  offline download queue (pause/resume, storage accounting)
     repositories/  catalog and library use cases
     backup/     JSON export/import
+    takeout/    Google Takeout reader (isolate) and importer
+    zentro_code/  encrypted profile file: container, payload, service
   playback/     player controller (MediaKit), source manager, sources,
                 audio_service MediaSession bridge, mini-player
-  features/     home, search, video, channel, library, settings, interests
+  features/     home, search, video, channel, library, settings, interests,
+                transfer (YouTube import, Zentro Code)
   design/       tokens, themes, components, logo
 third_party/
   YouTube.js/       youtubei.js sources (MIT), sidecar dependency
@@ -208,11 +217,30 @@ tool/
   flag); default order Invidious → Piped → direct extraction
   (`youtube_explode_dart`), each with short timeouts and cooldown
   deprioritisation (never a permanent ban).
-- **Recommendations** are computed locally from history/likes with decay,
+- **Recommendations** are computed locally from history, likes, subscriptions,
+  searches and imported interests with decay,
   watched/dismissed/blocked exclusions, exploration mixing and per-channel
   diversity caps. No external tracking.
 - **Failures:** typed `AppFailure` values map network/timeout/not-found/
   storage problems to human messages.
+
+## Zentro Code format
+
+`ZNTRCODE` + format version (u16) + header length (u32) + JSON header +
+encrypted body + SHA-256 of everything before it.
+
+- The key is derived from the user's password with Argon2id (64 MiB, 3 passes,
+  a random salt per file). Neither the password nor the key is stored anywhere:
+  a forgotten password cannot be recovered.
+- The body is gzipped JSON sealed with XChaCha20-Poly1305. The header is
+  authenticated too, so changing any byte is detected.
+- A newer format version is refused with a clear message. Sizes and key
+  parameters are limited before any heavy work.
+- Importing runs in one database transaction: cancelling or failing leaves the
+  existing profile as it was.
+
+Watch history is included only if the user turns it on. Cache, downloaded
+files and access tokens are never included.
 
 ## Privacy
 
@@ -234,6 +262,9 @@ tool/
 ```powershell
 flutter analyze
 flutter test
+
+# the real app: window, network, player. Always pass an empty folder
+flutter test integration_test -d windows --dart-define=ZENTRO_DATA_DIR=C:\temp\zentro-check
 ```
 
 Manual smoke matrix is documented in [`docs/TESTING.md`](docs/TESTING.md).
@@ -255,8 +286,8 @@ Manual smoke matrix is documented in [`docs/TESTING.md`](docs/TESTING.md).
 - Quality/audio/subtitle availability varies by video and source.
 - The release keystore is not included; supply your own before publishing.
 - No comments, casting or Google account features.
-- A few secondary strings on the watch page are not yet localized (English
-  in the Russian UI).
+- Translations other than Russian and English were not proofread by native
+  speakers.
 
 ## Brand and licenses
 

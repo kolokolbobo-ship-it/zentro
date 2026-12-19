@@ -24,15 +24,15 @@ class DownloadedTab extends ConsumerWidget {
       builder: (BuildContext context, Widget? _) {
         final List<DownloadRecord> records = manager.records;
         if (records.isEmpty) {
-          return const CustomScrollView(
-            physics: AlwaysScrollableScrollPhysics(),
+          return CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: <Widget>[
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: ZEmptyState(
                   icon: Icons.download_for_offline_outlined,
-                  title: 'Nothing downloaded yet',
-                  message: 'Use Download on any video to keep it on this device for offline viewing.',
+                  title: context.strings.noDownloads,
+                  message: context.strings.noDownloadsHint,
                 ),
               ),
             ],
@@ -48,7 +48,7 @@ class DownloadedTab extends ConsumerWidget {
                   children: <Widget>[
                     Expanded(
                       child: Text(
-                        '${records.length} download(s) · ${formatBytes(manager.totalBytes)}',
+                        '${context.strings.downloadsCount(records.length)} · ${formatBytes(context.strings, manager.totalBytes)}',
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     ),
@@ -57,8 +57,8 @@ class DownloadedTab extends ConsumerWidget {
                         final bool? confirmed = await showDialog<bool>(
                           context: context,
                           builder: (BuildContext dialogContext) => AlertDialog(
-                            title: const Text('Delete all downloads?'),
-                            content: const Text('All offline files on this device will be removed.'),
+                            title: Text(context.strings.deleteAllTitle),
+                            content: Text(context.strings.deleteAllText),
                             actions: <Widget>[
                               TextButton(
                                 onPressed: () => Navigator.pop(dialogContext, false),
@@ -67,7 +67,7 @@ class DownloadedTab extends ConsumerWidget {
                               FilledButton(
                                 style: FilledButton.styleFrom(backgroundColor: c.danger),
                                 onPressed: () => Navigator.pop(dialogContext, true),
-                                child: const Text('Delete all'),
+                                child: Text(context.strings.deleteAll),
                               ),
                             ],
                           ),
@@ -75,7 +75,7 @@ class DownloadedTab extends ConsumerWidget {
                         if (confirmed == true) await manager.deleteAll();
                       },
                       icon: const Icon(Icons.delete_sweep_outlined, size: 17),
-                      label: const Text('Delete all'),
+                      label: Text(context.strings.deleteAll),
                     ),
                   ],
                 ),
@@ -83,7 +83,7 @@ class DownloadedTab extends ConsumerWidget {
             ),
             SliverList.separated(
               itemCount: records.length,
-              separatorBuilder: (_, _) => const Divider(indent: 176),
+              separatorBuilder: (_, _) => const Divider(height: 1, indent: ZSpace.lg + 140 + ZSpace.md),
               itemBuilder: (BuildContext context, int index) {
                 final DownloadRecord record = records[index];
                 return _DownloadRow(record: record, manager: manager);
@@ -106,15 +106,17 @@ class _DownloadRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
+    final String percent = '${(record.progress * 100).round()}%';
     final File? thumbFile = record.thumbPath == null ? null : File(record.thumbPath!);
     final bool hasThumb = thumbFile != null && thumbFile.existsSync();
     final String statusText = switch (record.status) {
-      'completed' => '${record.qualityLabel} · ${formatBytes(record.sizeBytes)}',
+      'completed' => '${record.qualityLabel} · ${formatBytes(strings, record.sizeBytes)}',
       'downloading' =>
-        '${record.qualityLabel} · ${(record.progress * 100).round()}% of ${record.totalBytes == null ? '…' : formatBytes(record.totalBytes!)}',
-      'queued' => '${record.qualityLabel} · Queued',
-      'paused' => '${record.qualityLabel} · Paused at ${(record.progress * 100).round()}%',
-      'error' => record.error ?? 'Failed',
+        '${record.qualityLabel} · ${record.totalBytes == null ? percent : strings.progressOf(percent, formatBytes(strings, record.totalBytes!))}',
+      'queued' => '${record.qualityLabel} · ${strings.queued}',
+      'paused' => '${record.qualityLabel} · ${strings.pausedAt(percent)}',
+      'error' => strings.downloadFailed,
       _ => record.status,
     };
     return InkWell(
@@ -169,18 +171,18 @@ class _DownloadRow extends StatelessWidget {
             ),
             if (record.status == 'downloading')
               IconButton(
-                tooltip: 'Pause',
+                tooltip: strings.pause,
                 onPressed: () => manager.pause(record.id),
                 icon: const Icon(Icons.pause_rounded, size: 20),
               )
             else if (record.status == 'paused' || record.status == 'error' || record.status == 'queued')
               IconButton(
-                tooltip: 'Resume',
+                tooltip: record.status == 'error' ? strings.retry : strings.resumeDownload,
                 onPressed: () => manager.resume(record.id),
                 icon: const Icon(Icons.play_arrow_rounded, size: 20),
               ),
             IconButton(
-              tooltip: 'Delete download',
+              tooltip: strings.delete,
               onPressed: () => manager.delete(record.id),
               icon: const Icon(Icons.delete_outline_rounded, size: 19),
             ),

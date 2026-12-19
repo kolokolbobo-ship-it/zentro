@@ -123,12 +123,21 @@ class SearchController extends StateNotifier<SearchState> {
       );
       return;
     }
+    unawaited(_remember(text));
     await _run(text, append: false);
   }
 
   Future<void> loadMore() async {
     if (state.loading || state.loadingMore || !state.hasMore) return;
     await _run(state.text, append: true);
+  }
+
+  Future<void> _remember(String text) async {
+    try {
+      await _library.recordSearch(text);
+    } catch (_) {
+      // A full disk must not hide the results.
+    }
   }
 
   Future<void> _run(String text, {required bool append}) async {
@@ -213,9 +222,6 @@ class SearchController extends StateNotifier<SearchState> {
             clearNextPageToken: !page.hasMore,
           );
       }
-      if (!append && generation == _generation) {
-        await _library.recordSearch(text);
-      }
     } on AppFailure catch (failure) {
       if (failure.kind == FailureKind.cancelled || generation != _generation) return;
       state = state.copyWith(
@@ -278,6 +284,7 @@ final StateNotifierProvider<SearchController, SearchState> searchControllerProvi
     });
 
 final searchHistoryProvider = FutureProvider.autoDispose<List<String>>((Ref ref) {
+  ref.watch(libraryRevisionProvider);
   return ref.watch(libraryRepositoryProvider).searchHistory(limit: 24);
 });
 
@@ -309,7 +316,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   void _submit() {
     _focus.unfocus();
     ref.read(searchControllerProvider.notifier).submit(_controller.text);
-    ref.invalidate(searchHistoryProvider);
   }
 
   @override
@@ -340,7 +346,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                       suffixIcon: _controller.text.isEmpty
                           ? null
                           : IconButton(
-                              tooltip: 'Clear',
+                              tooltip: context.strings.clear,
                               onPressed: () {
                                 _controller.clear();
                                 ref.read(searchControllerProvider.notifier).submit('');
@@ -370,32 +376,30 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   List<Widget> _discovery(BuildContext context, WidgetRef ref) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
     final AsyncValue<List<String>> history = ref.watch(searchHistoryProvider);
     return <Widget>[
-      SliverToBoxAdapter(
-        child: ZSectionHeader(
-          title: context.strings.recentSearches,
-          padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.xl, ZSpace.lg, ZSpace.sm),
-          trailing: TextButton(
-            onPressed: () async {
-              await ref.read(libraryRepositoryProvider).clearSearchHistory();
-              ref.invalidate(searchHistoryProvider);
-            },
-            child: const Text('Clear'),
+      if (history.valueOrNull?.isNotEmpty ?? false)
+        SliverToBoxAdapter(
+          child: ZSectionHeader(
+            title: strings.recentSearches,
+            padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.xl, ZSpace.lg, ZSpace.sm),
+            trailing: TextButton(
+              onPressed: () => ref.read(libraryRepositoryProvider).clearSearchHistory(),
+              child: Text(strings.clear),
+            ),
           ),
         ),
-      ),
       history.when(
+        skipLoadingOnReload: true,
         data: (List<String> values) {
           if (values.isEmpty) {
-            return const SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.xl, ZSpace.lg, 0),
-                child: ZEmptyState(
-                  icon: Icons.manage_search_rounded,
-                  title: 'Search Zentro',
-                  message: 'Find videos, channels and playlists. Search costs more quota than browsing.',
-                ),
+            return SliverFillRemaining(
+              hasScrollBody: false,
+              child: ZEmptyState(
+                icon: Icons.manage_search_rounded,
+                title: strings.searchEmptyTitle,
+                message: strings.searchEmptyHint,
               ),
             );
           }
@@ -435,17 +439,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           child: Row(
             children: <Widget>[
               _KindChip(
-                label: 'Videos',
+                label: context.strings.videos,
                 selected: state.kind == SearchKind.videos,
                 onTap: () => ref.read(searchControllerProvider.notifier).setKind(SearchKind.videos),
               ),
               _KindChip(
-                label: 'Channels',
+                label: context.strings.channels,
                 selected: state.kind == SearchKind.channels,
                 onTap: () => ref.read(searchControllerProvider.notifier).setKind(SearchKind.channels),
               ),
               _KindChip(
-                label: 'Playlists',
+                label: context.strings.playlists,
                 selected: state.kind == SearchKind.playlists,
                 onTap: () => ref.read(searchControllerProvider.notifier).setKind(SearchKind.playlists),
               ),
@@ -456,7 +460,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 onTap: () async {
                   final SearchSort? value = await _pick<SearchSort>(
                     context,
-                    title: 'Sort by',
+                    title: context.strings.sortBy,
                     values: SearchSort.values,
                     selected: state.sort,
                     label: _sortLabel,
@@ -470,7 +474,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 onTap: () async {
                   final SearchDateFilter? value = await _pick<SearchDateFilter>(
                     context,
-                    title: 'Upload date',
+                    title: context.strings.uploadDate,
                     values: SearchDateFilter.values,
                     selected: state.date,
                     label: _dateLabel,
@@ -485,7 +489,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   onTap: () async {
                     final SearchDurationFilter? value = await _pick<SearchDurationFilter>(
                       context,
-                      title: 'Duration',
+                      title: context.strings.duration,
                       values: SearchDurationFilter.values,
                       selected: state.duration,
                       label: _durationLabel,
@@ -535,25 +539,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             onTap: (Video video) => context.push('/watch/${video.id}'),
             onMore: (Video video) => showVideoActions(context: context, ref: ref, video: video),
           ),
-          if (state.hasMore)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(ZSpace.xl),
-                child: Center(
-                  child: FilledButton.tonal(
-                    onPressed: state.loadingMore
-                        ? null
-                        : () => ref.read(searchControllerProvider.notifier).loadMore(),
-                    child: state.loadingMore
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Load more'),
-                  ),
-                ),
-              ),
-            ),
+          if (state.hasMore) _moreButton(ref, state),
           const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
         ];
       case SearchKind.channels:
@@ -563,7 +549,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               hasScrollBody: false,
               child: ZEmptyState(
                 icon: Icons.person_search_outlined,
-                title: 'No channels found',
+                title: context.strings.noResults,
                 message: context.strings.noResultsHint,
               ),
             ),
@@ -584,20 +570,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               },
             ),
           ),
-          if (state.hasMore)
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(ZSpace.xl),
-                child: Center(
-                  child: FilledButton.tonal(
-                    onPressed: state.loadingMore
-                        ? null
-                        : () => ref.read(searchControllerProvider.notifier).loadMore(),
-                    child: const Text('Load more'),
-                  ),
-                ),
-              ),
-            ),
+          if (state.hasMore) _moreButton(ref, state),
         ];
       case SearchKind.playlists:
         if (state.playlists.isEmpty) {
@@ -606,7 +579,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               hasScrollBody: false,
               child: ZEmptyState(
                 icon: Icons.playlist_remove_rounded,
-                title: 'No playlists found',
+                title: context.strings.noResults,
                 message: context.strings.noResultsHint,
               ),
             ),
@@ -623,7 +596,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 childAspectRatio: 0.94,
               ),
               delegate: SliverChildBuilderDelegate(
-                (BuildContext context, int index) => _PlaylistResultCard(
+                (BuildContext context, int index) => ZRemotePlaylistCard(
                   playlist: state.playlists[index],
                   onTap: () => context.push('/playlist/${state.playlists[index].id}'),
                 ),
@@ -631,32 +604,36 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           ),
+          if (state.hasMore) _moreButton(ref, state),
           const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
         ];
     }
   }
 
-  String _sortLabel(SearchSort value) => switch (value) {
-    SearchSort.relevance => 'Relevance',
-    SearchSort.date => 'Newest',
-    SearchSort.views => 'Views',
-  };
+  String _sortLabel(SearchSort value) => context.strings.sortOptions[value.index];
+  String _dateLabel(SearchDateFilter value) => context.strings.dateOptions[value.index];
+  String _durationLabel(SearchDurationFilter value) => context.strings.durationOptions[value.index];
 
-  String _dateLabel(SearchDateFilter value) => switch (value) {
-    SearchDateFilter.any => 'Any time',
-    SearchDateFilter.hour => 'Last hour',
-    SearchDateFilter.today => 'Today',
-    SearchDateFilter.week => 'This week',
-    SearchDateFilter.month => 'This month',
-    SearchDateFilter.year => 'This year',
-  };
-
-  String _durationLabel(SearchDurationFilter value) => switch (value) {
-    SearchDurationFilter.any => 'Any duration',
-    SearchDurationFilter.short => 'Under 4 min',
-    SearchDurationFilter.medium => '4–20 min',
-    SearchDurationFilter.long => 'Over 20 min',
-  };
+  Widget _moreButton(WidgetRef ref, SearchState state) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.all(ZSpace.xl),
+        child: Center(
+          child: FilledButton.tonal(
+            onPressed: state.loadingMore
+                ? null
+                : () => ref.read(searchControllerProvider.notifier).loadMore(),
+            child: state.loadingMore
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : Text(context.strings.loadMore),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<T?> _pick<T>(BuildContext context, {
     required String title,
@@ -667,26 +644,26 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     return showModalBottomSheet<T>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (BuildContext sheetContext) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(ZSpace.lg, 0, ZSpace.lg, ZSpace.xs),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(title, style: Theme.of(sheetContext).textTheme.titleMedium),
-                ),
+          child: SingleChildScrollView(
+            child: RadioGroup<T>(
+              groupValue: selected,
+              onChanged: (T? next) => Navigator.pop(sheetContext, next),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(ZSpace.lg, 0, ZSpace.lg, ZSpace.xs),
+                    child: Text(title, style: Theme.of(sheetContext).textTheme.titleMedium),
+                  ),
+                  for (final T value in values)
+                    RadioListTile<T>(value: value, title: Text(label(value))),
+                ],
               ),
-              for (final T value in values)
-                RadioListTile<T>(
-                  value: value,
-                  groupValue: selected,
-                  title: Text(label(value)),
-                  onChanged: (T? next) => Navigator.pop(sheetContext, next),
-                ),
-            ],
+            ),
           ),
         );
       },
@@ -759,68 +736,6 @@ class _FilterButton extends StatelessWidget {
   }
 }
 
-class _PlaylistResultCard extends StatelessWidget {
-  const _PlaylistResultCard({required this.playlist, required this.onTap});
-
-  final Playlist playlist;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ZScheme c = ZScheme.of(context);
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(ZRadius.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Expanded(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(ZRadius.md),
-              child: Stack(
-                fit: StackFit.expand,
-                children: <Widget>[
-                  ZNetworkImage(url: playlist.thumbnailUrl),
-                  const DecoratedBox(decoration: BoxDecoration(color: Color(0x55000000))),
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        const Icon(Icons.playlist_play_rounded, color: Colors.white, size: 36),
-                        if (playlist.itemCount != null) ...<Widget>[
-                          const SizedBox(height: 4),
-                          Text(
-                            '${playlist.itemCount} videos',
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: ZSpace.sm),
-          Text(
-            playlist.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: 2),
-          Text(
-            playlist.channelTitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _SearchSkeleton extends StatelessWidget {
   const _SearchSkeleton({required this.kind});
 
@@ -868,7 +783,8 @@ class _SearchSkeleton extends StatelessWidget {
               crossAxisCount: columns,
               crossAxisSpacing: ZSpace.md,
               mainAxisSpacing: ZSpace.lg,
-              mainAxisExtent: (width - ZSpace.md * (columns - 1)) / columns * 9 / 16 + 84,
+              mainAxisExtent: (width - ZSpace.md * (columns - 1)) / columns * 9 / 16 +
+                  videoCardTextAllowance(context),
             ),
             delegate: SliverChildBuilderDelegate(
               (_, _) => const Column(

@@ -126,6 +126,17 @@ class CatalogRepository {
     return page;
   }
 
+  /// Latest uploads for the feed: cached, because one feed asks for several
+  /// channels at once.
+  Future<List<Video>> recentUploads(String channelId) async {
+    final String key = 'uploads:v1:$channelId';
+    final Page<Video>? cached = await _readPage(key);
+    if (cached != null) return cached.items;
+    final Page<Video> page = await channelUploads(channelId: channelId);
+    await _writePage(key, page, _catalogTtl);
+    return page.items;
+  }
+
   Future<Page<Video>> channelPopular(
     String channelId, {
     String? pageToken,

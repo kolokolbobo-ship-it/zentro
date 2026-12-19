@@ -3,40 +3,18 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 const String appName = 'Zentro';
-const String appTagline = 'A quieter way to watch.';
-const String appVersion = '1.1.0';
-const String privacyUrl = 'https://github.com/';
-const String youtubeApiDocsUrl =
-    'https://developers.google.com/youtube/v3/getting-started';
-const String youtubeCloudConsoleUrl = 'https://console.cloud.google.com/apis/library/youtube.googleapis.com';
+const String appVersion = '1.2.0';
 
 bool get isDesktop =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 bool get isWindows => !kIsWeb && Platform.isWindows;
 bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
-/// Regions offered in settings. The API accepts any ISO 3166-1 alpha-2 code;
-/// this list keeps the picker readable while still covering common locales.
-const Map<String, String> supportedRegions = <String, String>{
-  'US': 'United States',
-  'GB': 'United Kingdom',
-  'DE': 'Germany',
-  'FR': 'France',
-  'ES': 'Spain',
-  'IT': 'Italy',
-  'NL': 'Netherlands',
-  'PL': 'Poland',
-  'RU': 'Russia',
-  'UA': 'Ukraine',
-  'KZ': 'Kazakhstan',
-  'TR': 'Türkiye',
-  'BR': 'Brazil',
-  'IN': 'India',
-  'JP': 'Japan',
-  'KR': 'South Korea',
-  'CA': 'Canada',
-  'AU': 'Australia',
-};
+/// Regions offered in settings. Their names are in the translations, in the
+/// same order.
+const List<String> supportedRegions = <String>[
+  'US', 'GB', 'DE', 'FR', 'ES', 'IT', 'NL', 'PL', 'RU', 'UA', 'KZ', 'TR', 'BR', 'IN', 'JP', 'KR', 'CA', 'AU',
+];
 
 const Map<String, String> supportedLanguages = <String, String>{
   'en': 'English',

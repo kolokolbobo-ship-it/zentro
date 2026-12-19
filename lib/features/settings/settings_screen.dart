@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
@@ -11,7 +12,6 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/providers.dart';
 import '../../core/constants.dart';
 import '../../core/share_links.dart';
-import '../../playback/audio_handler.dart';
 import '../../core/failures.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n/app_strings.dart';
@@ -19,9 +19,12 @@ import '../../data/backup/backup_service.dart';
 import '../../data/local/app_database.dart';
 import '../../data/local/daos/library_dao.dart';
 import '../../data/settings/app_settings.dart';
+import '../../data/takeout/takeout_importer.dart';
 import '../../design/components.dart';
 import '../../design/logo.dart';
 import '../../design/tokens.dart';
+import '../common/labels.dart';
+import '../library/library_screen.dart';
 
 class _StorageInfo {
   const _StorageInfo({
@@ -36,6 +39,7 @@ class _StorageInfo {
 }
 
 final _storageInfoProvider = FutureProvider.autoDispose<_StorageInfo>((Ref ref) async {
+  ref.watch(libraryRevisionProvider);
   final AppDatabase database = ref.watch(databaseProvider);
   final int bytes = await database.fileSizeBytes();
   final int entries = await database.cache.entryCount();
@@ -66,53 +70,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     if (ok) {
       if (success != null) _toast(success);
     } else {
-      _toast('The change could not be saved. Try again.');
+      _toast(context.strings.changeNotSaved);
     }
   }
 
   Future<void> _exportBackup() async {
+    final AppStrings strings = context.strings;
     setState(() => _backupBusy = true);
     try {
       final String json = await ref.read(backupServiceProvider).exportJson();
       final Uint8List bytes = Uint8List.fromList(utf8.encode(json));
       final Uri? uri = await FilePicker.saveFile(
-        dialogTitle: 'Export Zentro backup',
+        dialogTitle: strings.exportBackup,
         fileName: BackupService.suggestedFileName(),
         bytes: bytes,
         mimeType: 'application/json',
       );
       if (uri == null) return;
-      _toast('Backup exported. It does not include your API key.');
-    } on AppFailure catch (failure) {
-      _toast(failure.message);
-    } catch (error) {
-      _toast('The backup could not be exported: $error');
+      _toast(strings.backupSaved);
+    } catch (_) {
+      _toast(strings.saveFailed);
     } finally {
       if (mounted) setState(() => _backupBusy = false);
     }
   }
 
   Future<void> _importBackup() async {
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: const Text('Restore a backup?'),
-        content: const Text(
-          'Restoring replaces the videos, channels, history, likes, subscriptions, '
-          'recommendation controls, search history and settings stored on this device. The API key is never part of a backup.',
-        ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(context.strings.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Restore')),
-        ],
-      ),
+    final AppStrings strings = context.strings;
+    final bool confirmed = await _confirm(
+      title: strings.restoreTitle,
+      message: strings.restoreText,
+      action: strings.restore,
     );
-    if (confirmed != true) return;
+    if (!confirmed || !mounted) return;
 
     setState(() => _backupBusy = true);
     try {
       final PlatformFile? file = await FilePicker.pickFile(
-        dialogTitle: 'Choose a Zentro backup',
+        dialogTitle: strings.importBackup,
         type: FileType.custom,
         allowedExtensions: <String>['json'],
       );
@@ -120,15 +115,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       final Uint8List bytes = await file.readAsBytes();
       final String source = utf8.decode(bytes);
       await ref.read(backupServiceProvider).importJson(source);
-      await ref.read(settingsControllerProvider.notifier).reload();
-      ref.invalidate(_storageInfoProvider);
-      _toast('Backup restored.');
-    } on AppFailure catch (failure) {
-      _toast(failure.message);
+      await refreshAfterImport(ref);
+      if (mounted) _toast(context.strings.backupRestored);
     } on FormatException {
-      _toast('That file is not UTF-8 JSON, so it was not restored.');
+      _toast(strings.backupErrNot);
     } catch (error) {
-      _toast('The backup could not be restored: $error');
+      _toast(failureText(strings, error));
     } finally {
       if (mounted) setState(() => _backupBusy = false);
     }
@@ -137,49 +129,44 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _clearCache() async {
     final AppDatabase database = ref.read(databaseProvider);
     await database.clearApiCache();
+    if (!mounted) return;
     ref.invalidate(_storageInfoProvider);
-    _toast('Metadata cache cleared.');
+    _toast(context.strings.cacheCleared);
   }
 
   Future<void> _clearHistory() async {
-    final bool confirmed = await _confirm(
-      title: 'Clear watch history?',
-      message: 'This removes every saved position and history entry. Likes, hidden categories and subscriptions stay.',
-      action: 'Clear history',
-    );
-    if (!confirmed) return;
+    if (!await confirmClearHistory(context)) return;
     await ref.read(libraryRepositoryProvider).clearHistory();
+    if (!mounted) return;
     ref.read(recommendationsRevisionProvider.notifier).state++;
-    ref.invalidate(_storageInfoProvider);
-    _toast('Watch history cleared.');
+    _toast(context.strings.historyCleared);
   }
 
   Future<void> _resetProfile() async {
     final bool confirmed = await _confirm(
-      title: 'Reset recommendation profile?',
-      message:
-          'Zentro will forget learned interests from now on, and clear hidden categories and dismissed videos. '
-          'Watch history and likes themselves are kept.',
-      action: 'Reset profile',
+      title: context.strings.resetProfileTitle,
+      message: context.strings.resetProfileHint,
+      action: context.strings.reset,
     );
     if (!confirmed) return;
     await ref.read(settingsControllerProvider.notifier).resetRecommendationProfile();
     await ref.read(libraryRepositoryProvider).clearRecommendationControls();
+    await ref.read(libraryRepositoryProvider).clearInterestSeeds();
+    await ref.read(databaseProvider).settings.remove(TakeoutImporter.summaryKey);
+    if (!mounted) return;
     ref.read(recommendationsRevisionProvider.notifier).state++;
-    ref.invalidate(_storageInfoProvider);
-    _toast('Recommendation profile reset.');
+    _toast(context.strings.profileReset);
   }
 
   Future<void> _clearSearchHistory() async {
     final bool confirmed = await _confirm(
-      title: 'Clear search history?',
-      message: 'Recent searches will be removed from this device.',
-      action: 'Clear searches',
+      title: '${context.strings.clearSearches}?',
+      message: context.strings.clearSearchesText,
+      action: context.strings.clear,
     );
     if (!confirmed) return;
     await ref.read(libraryRepositoryProvider).clearSearchHistory();
-    ref.invalidate(_storageInfoProvider);
-    _toast('Search history cleared.');
+    if (mounted) _toast(context.strings.searchesCleared);
   }
 
   Future<bool> _confirm({
@@ -212,14 +199,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         SliverToBoxAdapter(
           child: ZPageTitle(
             title: context.strings.settings,
-            subtitle: context.strings.tuneSubtitle,
-            trailing: IconButton(
-              tooltip: 'Refresh storage',
-              onPressed: () {
-                ref.invalidate(_storageInfoProvider);
-              },
-              icon: const Icon(Icons.refresh_rounded, size: 20),
-            ),
+            subtitle: context.strings.settingsSubtitle,
           ),
         ),
         SliverToBoxAdapter(
@@ -232,33 +212,48 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
                     _SettingsSection(
-                      title: context.strings.settingsAppearance,
-                      subtitle: context.strings.darkDefaultSubtitle,
+                      title: context.strings.appearance,
                       icon: Icons.palette_outlined,
                       children: <Widget>[
                         _SettingRow(
                           title: context.strings.theme,
-                          description: 'Choose how surfaces and text are rendered.',
-                          control: SegmentedButton<ThemePreference>(
+                          // Three words do not fit side by side on a phone.
+                          control: MediaQuery.sizeOf(context).width < 600
+                              ? _CodePicker(
+                                  value: settings.theme.name,
+                                  entries: <String, String>{
+                                    ThemePreference.system.name: context.strings.themeSystem,
+                                    ThemePreference.dark.name: context.strings.themeDark,
+                                    ThemePreference.light.name: context.strings.themeLight,
+                                  },
+                                  onChanged: (String name) => _apply(
+                                    () => ref
+                                        .read(settingsControllerProvider.notifier)
+                                        .setTheme(ThemePreference.values.byName(name)),
+                                  ),
+                                )
+                              : SegmentedButton<ThemePreference>(
                             segments: <ButtonSegment<ThemePreference>>[
                               ButtonSegment<ThemePreference>(
                                 value: ThemePreference.system,
                                 label: Text(context.strings.themeSystem),
-                                icon: Icon(Icons.brightness_auto_rounded, size: 17),
                               ),
                               ButtonSegment<ThemePreference>(
                                 value: ThemePreference.dark,
                                 label: Text(context.strings.themeDark),
-                                icon: Icon(Icons.dark_mode_outlined, size: 17),
                               ),
                               ButtonSegment<ThemePreference>(
                                 value: ThemePreference.light,
                                 label: Text(context.strings.themeLight),
-                                icon: Icon(Icons.light_mode_outlined, size: 17),
                               ),
                             ],
                             selected: <ThemePreference>{settings.theme},
                             showSelectedIcon: false,
+                            style: const ButtonStyle(
+                              padding: WidgetStatePropertyAll<EdgeInsets>(
+                                EdgeInsets.symmetric(horizontal: ZSpace.sm),
+                              ),
+                            ),
                             onSelectionChanged: (Set<ThemePreference> selection) {
                               _apply(
                                 () => ref
@@ -271,16 +266,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     _SettingsSection(
-                      title: context.strings.settingsRegion,
-                      subtitle: context.strings.regionSubtitle,
+                      title: context.strings.regionAndLanguage,
                       icon: Icons.public_rounded,
                       children: <Widget>[
                         _SettingRow(
                           title: context.strings.region,
-                          description: 'Used for the home feed and trending categories.',
+                          description: context.strings.regionHint,
                           control: _CodePicker(
                             value: settings.regionCode,
-                            entries: supportedRegions,
+                            entries: <String, String>{
+                              for (final String code in supportedRegions)
+                                code: regionTitle(context.strings, code),
+                            },
                             onChanged: (String code) => _apply(
                               () => ref
                                   .read(settingsControllerProvider.notifier)
@@ -305,8 +302,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     _SettingsSection(
-                      title: context.strings.settingsPlayback,
-                      subtitle: context.strings.playbackSubtitle,
+                      title: context.strings.playback,
                       icon: Icons.play_circle_outline_rounded,
                       children: <Widget>[
                         SwitchListTile.adaptive(
@@ -337,18 +333,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             value: settings.backgroundPlayback,
-                            onChanged: (bool value) async {
-                              await _apply(
-                                () => ref
-                                    .read(settingsControllerProvider.notifier)
-                                    .setBackgroundPlayback(value),
-                              );
-                              activeAudioHandler?.setEnabled(value);
-                            },
-                            title: const Text('Background playback'),
-                            subtitle: const Text(
-                              'Keep playing with the screen off, with lock-screen and notification controls.',
+                            onChanged: (bool value) => _apply(
+                              () => ref
+                                  .read(settingsControllerProvider.notifier)
+                                  .setBackgroundPlayback(value),
                             ),
+                            title: Text(context.strings.backgroundPlayback),
+                            subtitle: Text(context.strings.backgroundPlaybackHint),
                           ),
                         ],
                         Divider(height: ZSpace.lg, color: c.border),
@@ -364,8 +355,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     _SettingsSection(
-                      title: context.strings.settingsPrivacy,
-                      subtitle: 'Recommendations are computed on this device from your watching here. Nothing is tracked outside Zentro.',
+                      title: context.strings.privacy,
+                      subtitle: context.strings.privacySubtitle,
                       icon: Icons.shield_outlined,
                       children: <Widget>[
                         SwitchListTile.adaptive(
@@ -391,55 +382,78 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             );
                             ref.read(recommendationsRevisionProvider.notifier).state++;
                           },
-                          title: const Text('Personalized home feed'),
-                          subtitle: const Text(
-                            'Uses only this device\'s watch history and likes to rank Home. Off means plain trending.',
-                          ),
+                          title: Text(context.strings.personalFeed),
+                          subtitle: Text(context.strings.personalFeedHint),
                         ),
                         Divider(height: ZSpace.lg, color: c.border),
                         _SettingRow(
-                          title: 'Your interests',
-                          description: 'See what the feed learned, hide categories, or undo a hide.',
+                          title: context.strings.interests,
+                          description: context.strings.interestsHint,
                           control: OutlinedButton(
                             onPressed: () => context.push('/interests'),
-                            child: const Text('Manage'),
+                            child: Text(context.strings.manage),
                           ),
                         ),
                         Divider(height: ZSpace.lg, color: c.border),
                         _SettingRow(
-                          title: 'Reset recommendation profile',
-                          description: 'Forget learned interests, hidden categories and dismissed videos. Watch history and likes are kept.',
+                          title: context.strings.resetProfile,
+                          description: context.strings.resetProfileHint,
                           control: OutlinedButton(
                             onPressed: _resetProfile,
-                            child: const Text('Reset profile'),
+                            child: Text(context.strings.reset),
                           ),
                         ),
                         Divider(height: ZSpace.lg, color: c.border),
                         _SettingRow(
-                          title: context.strings.clearAllHistory,
-                          description: 'Remove saved positions and every watch history entry.',
+                          title: context.strings.clearHistory,
+                          description: context.strings.clearHistoryText,
                           control: OutlinedButton(
                             onPressed: _clearHistory,
-                            child: Text(context.strings.clearAllHistory),
+                            child: Text(context.strings.clear),
                           ),
                         ),
                         Divider(height: ZSpace.lg, color: c.border),
                         _SettingRow(
-                          title: context.strings.clearSearchHistory,
-                          description: 'Forget the queries used in search suggestions.',
+                          title: context.strings.clearSearches,
+                          description: context.strings.clearSearchesText,
                           control: OutlinedButton(
                             onPressed: _clearSearchHistory,
-                            child: Text(context.strings.clearSearchHistory),
+                            child: Text(context.strings.clear),
                           ),
                         ),
                       ],
                     ),
                     _SettingsSection(
-                      title: context.strings.settingsData,
-                      subtitle: 'Everything Zentro knows lives in a local SQLite database.',
+                      title: context.strings.transfer,
+                      subtitle: context.strings.transferSubtitle,
+                      icon: Icons.swap_horiz_rounded,
+                      children: <Widget>[
+                        _SettingRow(
+                          title: context.strings.importTitle,
+                          description: context.strings.importSubtitle,
+                          control: FilledButton.tonal(
+                            onPressed: () => context.push('/import-youtube'),
+                            child: Text(context.strings.manage),
+                          ),
+                        ),
+                        Divider(height: ZSpace.lg, color: c.border),
+                        _SettingRow(
+                          title: 'Zentro Code',
+                          description: context.strings.codeSubtitle,
+                          control: FilledButton.tonal(
+                            onPressed: () => context.push('/zentro-code'),
+                            child: Text(context.strings.manage),
+                          ),
+                        ),
+                      ],
+                    ),
+                    _SettingsSection(
+                      title: context.strings.data,
+                      subtitle: context.strings.dataSubtitle,
                       icon: Icons.inventory_2_outlined,
                       children: <Widget>[
                         storage.when(
+                          skipLoadingOnReload: true,
                           data: (_StorageInfo value) => Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
@@ -447,11 +461,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 spacing: ZSpace.lg,
                                 runSpacing: ZSpace.sm,
                                 children: <Widget>[
-                                  _Stat(label: 'Database', value: formatBytes(value.databaseBytes)),
-                                  _Stat(label: 'Cached pages', value: '${value.cacheEntries}'),
-                                  _Stat(label: 'Likes', value: '${value.stats.likes}'),
-                                  _Stat(label: 'History', value: '${value.stats.history}'),
-                                  _Stat(label: 'Subscriptions', value: '${value.stats.subscriptions}'),
+                                  _Stat(
+                                    label: context.strings.statDatabase,
+                                    value: formatBytes(context.strings, value.databaseBytes),
+                                  ),
+                                  _Stat(label: context.strings.statCached, value: context.strings.number(value.cacheEntries)),
+                                  _Stat(label: context.strings.likes, value: context.strings.number(value.stats.likes)),
+                                  _Stat(label: context.strings.history, value: context.strings.number(value.stats.history)),
+                                  _Stat(label: context.strings.subscriptions, value: context.strings.number(value.stats.subscriptions)),
                                 ],
                               ),
                               const SizedBox(height: ZSpace.md),
@@ -462,7 +479,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             child: LinearProgressIndicator(),
                           ),
                           error: (Object error, StackTrace stack) => Text(
-                            userFailureMessage(error),
+                            failureText(context.strings, error),
                             style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.danger),
                           ),
                         ),
@@ -470,7 +487,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           spacing: ZSpace.sm,
                           runSpacing: ZSpace.sm,
                           children: <Widget>[
-                            FilledButton.icon(
+                            OutlinedButton.icon(
                               onPressed: _backupBusy ? null : _exportBackup,
                               icon: const Icon(Icons.ios_share_rounded, size: 17),
                               label: Text(context.strings.exportBackup),
@@ -483,24 +500,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             OutlinedButton.icon(
                               onPressed: _clearCache,
                               icon: const Icon(Icons.cleaning_services_outlined, size: 17),
-                              label: Text(context.strings.clearApiCache),
+                              label: Text(context.strings.clearCache),
                             ),
                           ],
                         ),
                         const SizedBox(height: ZSpace.sm),
                         Text(
-                          'Backups are plain JSON and include your library plus settings, but never the API key.',
+                          context.strings.backupHint,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
                         ),
                       ],
                     ),
                     _SettingsSection(
-                      title: 'Share Zentro',
-                      subtitle: 'Scan to open the official download page, or send the link to a friend.',
+                      title: context.strings.shareZentro,
+                      subtitle: context.strings.shareZentroHint,
                       icon: Icons.share_outlined,
                       children: <Widget>[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        Wrap(
+                          spacing: ZSpace.md,
+                          runSpacing: ZSpace.md,
                           children: <Widget>[
                             Container(
                               padding: const EdgeInsets.all(ZSpace.sm),
@@ -512,10 +530,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 data: kZentroDownloadUrl,
                                 version: QrVersions.auto,
                                 size: 132,
+                                semanticsLabel: context.strings.shareZentro,
                               ),
                             ),
-                            const SizedBox(width: ZSpace.md),
-                            Expanded(
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 420),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: <Widget>[
@@ -533,17 +552,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                           await Clipboard.setData(
                                             const ClipboardData(text: kZentroDownloadUrl),
                                           );
-                                          _toast('Link copied.');
+                                          if (mounted) _toast(this.context.strings.linkCopied);
                                         },
                                         icon: const Icon(Icons.link_rounded, size: 16),
-                                        label: const Text('Copy link'),
+                                        label: Text(context.strings.copyLink),
                                       ),
                                       FilledButton.tonalIcon(
                                         onPressed: () => SharePlus.instance.share(
                                           ShareParams(text: kZentroDownloadUrl, subject: 'Zentro'),
                                         ),
                                         icon: const Icon(Icons.share_outlined, size: 16),
-                                        label: const Text('Share'),
+                                        label: Text(context.strings.share),
                                       ),
                                     ],
                                   ),
@@ -555,8 +574,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     _SettingsSection(
-                      title: context.strings.settingsAbout,
-                      subtitle: 'A local-first video app for Windows and Android.',
+                      title: context.strings.about,
                       icon: Icons.info_outline_rounded,
                       children: <Widget>[
                         Row(
@@ -570,7 +588,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                   Text('Zentro', style: Theme.of(context).textTheme.headlineSmall),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Version $appVersion  ·  ${getPlatformLabel()}',
+                                    context.strings.version(appVersion),
                                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
                                   ),
                                 ],
@@ -580,9 +598,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         ),
                         const SizedBox(height: ZSpace.md),
                         Text(
-                          'Metadata and search come from keyless sources (YouTube.js sidecar, Piped/Invidious fallbacks) — no API key, no quota. Playback uses Zentro\'s own '
-                          'MediaKit player with direct or fallback stream sources. Zentro does not bypass ads, '
-                          'DRM, or collect telemetry. It is not affiliated with Google or YouTube.',
+                          context.strings.aboutText,
                           style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: c.textSecondary, height: 1.55),
                         ),
                         const SizedBox(height: ZSpace.md),
@@ -595,21 +611,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 context: context,
                                 applicationName: appName,
                                 applicationVersion: appVersion,
-                                applicationLegalese: 'Local-first. No accounts. No telemetry.',
                               ),
                               icon: const Icon(Icons.description_outlined, size: 16),
-                              label: const Text('Third-party licenses'),
+                              label: Text(context.strings.licenses),
                             ),
                           ],
                         ),
                       ],
-                    ),
-                    const SizedBox(height: ZSpace.sm),
-                    Center(
-                      child: Text(
-                        'Made for watching, without the noise.',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                      ),
                     ),
                   ],
                 ),
@@ -623,23 +631,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 }
 
-String getPlatformLabel() {
-  if (isWindows) return 'Windows';
-  if (isAndroid) return 'Android';
-  if (isDesktop) return 'Desktop';
-  return 'Unknown platform';
-}
-
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.icon,
     required this.children,
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final IconData icon;
   final List<Widget> children;
 
@@ -659,7 +660,6 @@ class _SettingsSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Container(
                   width: 36,
@@ -676,18 +676,33 @@ class _SettingsSection extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(title, style: Theme.of(context).textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                      ),
+                      if (subtitle != null) ...<Widget>[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
             const SizedBox(height: ZSpace.md),
-            ...children,
+            // Rows draw their hover and tap effects on this layer.
+            Material(
+              type: MaterialType.transparency,
+              child: ListTileTheme.merge(
+                titleTextStyle: Theme.of(context).textTheme.titleSmall,
+                subtitleTextStyle: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: c.textMuted, height: 1.4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children,
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -696,10 +711,10 @@ class _SettingsSection extends StatelessWidget {
 }
 
 class _SettingRow extends StatelessWidget {
-  const _SettingRow({required this.title, required this.description, required this.control});
+  const _SettingRow({required this.title, this.description, required this.control});
 
   final String title;
-  final String description;
+  final String? description;
   final Widget control;
 
   @override
@@ -711,14 +726,16 @@ class _SettingRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(title, style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 3),
-            Text(
-              description,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: ZScheme.of(context).textMuted,
-                height: 1.4,
+            if (description != null) ...<Widget>[
+              const SizedBox(height: 3),
+              Text(
+                description!,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: ZScheme.of(context).textMuted,
+                  height: 1.4,
+                ),
               ),
-            ),
+            ],
           ],
         );
         if (narrow) {
@@ -761,6 +778,7 @@ class _CodePicker extends StatelessWidget {
         // mid-close; the classic dropdown route dismisses cleanly.
         initialValue: entries.containsKey(value) ? value : entries.keys.first,
         isDense: true,
+        isExpanded: true,
         dropdownColor: c.surfaceRaised,
         decoration: InputDecoration(
           isDense: true,
@@ -778,7 +796,7 @@ class _CodePicker extends StatelessWidget {
         ),
         items: <DropdownMenuItem<String>>[
           for (final MapEntry<String, String> entry in entries.entries)
-            DropdownMenuItem<String>(value: entry.key, child: Text('${entry.value} (${entry.key})')),
+            DropdownMenuItem<String>(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis)),
         ],
         onChanged: (String? selection) {
           if (selection != null && selection != value) onChanged(selection);

@@ -6,11 +6,17 @@
 #   .\tool\package_windows.ps1
 
 param(
-    [string]$Version = '1.0.0'
+    [string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $Version) {
+    # The app version lives in pubspec.yaml ("version: 1.2.0+3").
+    $line = Select-String -Path (Join-Path $root 'pubspec.yaml') -Pattern '^version:\s*([\d.]+)' | Select-Object -First 1
+    if (-not $line) { throw 'No version found in pubspec.yaml.' }
+    $Version = $line.Matches[0].Groups[1].Value
+}
 $release = Join-Path $root 'build\windows\x64\runner\Release'
 $exe = Join-Path $release 'zentro.exe'
 if (-not (Test-Path $exe)) {

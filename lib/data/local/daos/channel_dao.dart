@@ -10,34 +10,12 @@ class ChannelDao {
   Future<void> upsert(Channel channel) async {
     if (channel.id.isEmpty) return;
     final Map<String, Object?> row = channel.toDb();
-    await _db.rawInsert(
-      '''
-      INSERT INTO channels (
-        id, title, description, avatar_url, banner_url, subscriber_count,
-        video_count, uploads_playlist_id, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(id) DO UPDATE SET
-        title = excluded.title,
-        description = excluded.description,
-        avatar_url = excluded.avatar_url,
-        banner_url = excluded.banner_url,
-        subscriber_count = excluded.subscriber_count,
-        video_count = excluded.video_count,
-        uploads_playlist_id = excluded.uploads_playlist_id,
-        updated_at = excluded.updated_at
-      ''',
-      <Object?>[
-        row['id'],
-        row['title'],
-        row['description'],
-        row['avatar_url'],
-        row['banner_url'],
-        row['subscriber_count'],
-        row['video_count'],
-        row['uploads_playlist_id'],
-        row['updated_at'],
-      ],
-    );
+    // Not `ON CONFLICT … DO UPDATE`: Android 10 ships SQLite 3.22 without it.
+    // Not `REPLACE` either: it would delete the row and cascade to subscriptions.
+    await _db.transaction((Transaction txn) async {
+      final int updated = await txn.update('channels', row, where: 'id = ?', whereArgs: <Object?>[channel.id]);
+      if (updated == 0) await txn.insert('channels', row);
+    });
   }
 
   Future<Channel?> get(String id) async {

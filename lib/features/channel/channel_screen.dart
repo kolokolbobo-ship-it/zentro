@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Page;
 
 import '../../app/providers.dart';
 import '../../core/constants.dart';
+import '../../core/formatters.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/downloads/download_manager.dart';
 import '../../data/repositories/catalog_repository.dart';
@@ -28,10 +29,6 @@ final channelPopularProvider = FutureProvider.autoDispose.family<Page<Video>, St
 
 final channelPlaylistsProvider = FutureProvider.autoDispose.family<Page<Playlist>, String>((Ref ref, String id) {
   return ref.watch(catalogRepositoryProvider).channelPlaylists(id);
-});
-
-final channelSubscribedProvider = FutureProvider.autoDispose.family<bool, String>((Ref ref, String id) {
-  return ref.watch(libraryRepositoryProvider).isSubscribed(id);
 });
 
 enum _ChannelTab { uploads, popular, playlists }
@@ -102,10 +99,15 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
     } else {
       await library.subscribe(channel);
     }
-    ref.invalidate(channelSubscribedProvider(channel.id));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(subscribed ? 'Unsubscribed' : 'Subscribed to ${channel.title}')),
+        SnackBar(
+          content: Text(
+            subscribed
+                ? context.strings.unsubscribedToast
+                : context.strings.subscribedToast(channel.title),
+          ),
+        ),
       );
     }
   }
@@ -138,7 +140,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
               child: channelAsync.when(
                 data: (Channel channel) => _ChannelHeader(
                   channel: channel,
-                  subscribed: ref.watch(channelSubscribedProvider(channel.id)).valueOrNull ?? false,
+                  subscribed: ref.watch(isSubscribedProvider(channel.id)).valueOrNull ?? false,
                   onSubscribe: () => _toggleSubscribe(channel),
                   onBack: () => _back(context),
                   onRefresh: _refresh,
@@ -167,21 +169,21 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
             ),
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
-                child: Row(
+                padding: const EdgeInsets.fromLTRB(ZSpace.lg, 0, ZSpace.lg, ZSpace.md),
+                child: Wrap(
                   children: <Widget>[
                     _TabButton(
-                      label: 'Uploads',
+                      label: context.strings.videos,
                       selected: _tab == _ChannelTab.uploads,
                       onTap: () => _selectTab(_ChannelTab.uploads),
                     ),
                     _TabButton(
-                      label: 'Popular',
+                      label: context.strings.popular,
                       selected: _tab == _ChannelTab.popular,
                       onTap: () => _selectTab(_ChannelTab.popular),
                     ),
                     _TabButton(
-                      label: 'Playlists',
+                      label: context.strings.playlists,
                       selected: _tab == _ChannelTab.playlists,
                       onTap: () => _selectTab(_ChannelTab.playlists),
                     ),
@@ -208,8 +210,11 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
           _nextToken = _extraPlaylists.isEmpty ? page.nextPageToken : _nextToken;
           if (items.isEmpty) {
             return <Widget>[
-              const SliverToBoxAdapter(
-                child: ZEmptyState(icon: Icons.playlist_remove_rounded, title: 'This channel has no public playlists'),
+              SliverToBoxAdapter(
+                child: ZEmptyState(
+                  icon: Icons.playlist_remove_rounded,
+                  title: context.strings.noChannelPlaylists,
+                ),
               ),
             ];
           }
@@ -241,7 +246,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
                       onPressed: _loadingMore ? null : _loadMore,
                       child: _loadingMore
                           ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                          : const Text('Load more'),
+                          : Text(context.strings.loadMore),
                     ),
                   ),
                 ),
@@ -275,7 +280,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
             SliverToBoxAdapter(
               child: ZEmptyState(
                 icon: Icons.video_library_outlined,
-                title: _tab == _ChannelTab.uploads ? 'No uploads available' : 'No popular videos available',
+                title: context.strings.noChannelVideos,
               ),
             ),
           ];
@@ -296,7 +301,7 @@ class _ChannelScreenState extends ConsumerState<ChannelScreen> {
                     onPressed: _loadingMore ? null : _loadMore,
                     child: _loadingMore
                         ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Load more'),
+                        : Text(context.strings.loadMore),
                   ),
                 ),
               ),
@@ -351,6 +356,49 @@ class _ChannelHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final String subscribers = subscriberLabel(
+      context.strings,
+      count: channel.subscriberCount,
+      hidden: channel.hiddenSubscriberCount,
+    );
+    final bool narrow = MediaQuery.sizeOf(context).width < 600;
+    final Widget subscribe = FilledButton(
+      onPressed: onSubscribe,
+      style: subscribed
+          ? FilledButton.styleFrom(
+              backgroundColor: c.surfaceRaised,
+              foregroundColor: c.text,
+              side: BorderSide(color: c.border),
+            )
+          : null,
+      child: Text(
+        subscribed ? context.strings.subscribed : context.strings.subscribe,
+        textAlign: TextAlign.center,
+      ),
+    );
+    final Widget name = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          channel.title,
+          maxLines: narrow ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          <String>[
+            if (channel.handle.isNotEmpty) channel.handle,
+            if (subscribers.isNotEmpty) subscribers,
+            if ((channel.videoCount ?? 0) > 0) videoCountLabel(context.strings, channel.videoCount),
+          ].join('  ·  '),
+          maxLines: narrow ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -362,36 +410,19 @@ class _ChannelHeader extends StatelessWidget {
               if (channel.bannerUrl.isNotEmpty)
                 ZNetworkImage(url: channel.bannerUrl)
               else
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: <Color>[c.surfaceAlt, c.surface, c.accentSoft],
-                    ),
-                  ),
-                ),
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[Color(0x66000000), Color(0xAA080A0F)],
-                  ),
-                ),
-              ),
+                ColoredBox(color: c.surfaceAlt),
               Positioned(
                 left: ZSpace.sm,
                 top: ZSpace.sm,
-                child: _OverlayIcon(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: onBack),
+                child: _OverlayIcon(icon: Icons.arrow_back_rounded, tooltip: context.strings.back, onTap: onBack),
               ),
               Positioned(
                 right: ZSpace.sm,
                 top: ZSpace.sm,
-                child: _OverlayIcon(icon: Icons.refresh_rounded, tooltip: 'Refresh', onTap: onRefresh),
+                child: _OverlayIcon(icon: Icons.refresh_rounded, tooltip: context.strings.refresh, onTap: onRefresh),
               ),
               if (channel.bannerUrl.isEmpty)
-                Center(child: ZMark(size: 54, color: Colors.white.withValues(alpha: 0.18))),
+                Center(child: ZMark(size: 54, color: c.borderStrong)),
             ],
           ),
         ),
@@ -399,53 +430,28 @@ class _ChannelHeader extends StatelessWidget {
           offset: const Offset(0, -34),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(color: c.bg, shape: BoxShape.circle),
-                  child: ClipOval(
-                    child: SizedBox.square(
-                      dimension: 84,
-                      child: ZNetworkImage(url: channel.avatarUrl),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: <Widget>[
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(color: c.bg, shape: BoxShape.circle),
+                      child: ZAvatar(url: channel.avatarUrl, name: channel.title, size: 84),
                     ),
-                  ),
+                    const SizedBox(width: ZSpace.md),
+                    if (!narrow) Expanded(child: name),
+                    const SizedBox(width: ZSpace.sm),
+                    if (narrow)
+                      Expanded(child: Align(alignment: Alignment.centerRight, child: subscribe))
+                    else
+                      subscribe,
+                  ],
                 ),
-                const SizedBox(width: ZSpace.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Text(
-                        channel.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        <String>[
-                          if (channel.handle.isNotEmpty) channel.handle,
-                          if (channel.subscriberLabel.isNotEmpty) channel.subscriberLabel,
-                          if (channel.videoCountLabel.isNotEmpty) channel.videoCountLabel,
-                        ].join('  ·  '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: ZSpace.sm),
-                FilledButton(
-                  onPressed: onSubscribe,
-                  style: subscribed
-                      ? FilledButton.styleFrom(backgroundColor: c.surfaceRaised, foregroundColor: c.text)
-                      : null,
-                  child: Text(subscribed ? context.strings.subscribed : context.strings.subscribe),
-                ),
+                // A phone has no room for the name beside the button.
+                if (narrow) ...<Widget>[const SizedBox(height: ZSpace.sm), name],
               ],
             ),
           ),
@@ -579,7 +585,8 @@ class _ChannelSkeleton extends StatelessWidget {
               crossAxisCount: columns,
               crossAxisSpacing: ZSpace.md,
               mainAxisSpacing: ZSpace.lg,
-              mainAxisExtent: (width - ZSpace.md * (columns - 1)) / columns * 9 / 16 + 84,
+              mainAxisExtent: (width - ZSpace.md * (columns - 1)) / columns * 9 / 16 +
+                  videoCardTextAllowance(context),
             ),
             delegate: SliverChildBuilderDelegate(
               (_, _) => const Column(

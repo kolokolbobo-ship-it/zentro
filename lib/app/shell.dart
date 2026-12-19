@@ -6,11 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/share_links.dart';
-import '../../core/l10n/app_strings.dart';
-import '../../design/logo.dart';
-import '../../design/theme.dart';
-import '../../design/tokens.dart';
+import '../core/constants.dart';
+import '../core/l10n/app_strings.dart';
+import '../core/share_links.dart';
+import '../design/logo.dart';
+import '../design/theme.dart';
+import '../design/tokens.dart';
 import '../features/search/search_screen.dart';
 import '../features/video/mini_player.dart';
 
@@ -259,7 +260,7 @@ class _DesktopSidebar extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm),
               child: Text(
-                'Local-first  ·  v1.1.0',
+                'v$appVersion',
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.textMuted),
               ),
             ),
@@ -327,6 +328,8 @@ class _SidebarItemState extends State<_SidebarItem> {
                   Expanded(
                     child: Text(
                       widget.destination.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         color: selected ? c.text : c.textSecondary,
                       ),
@@ -357,7 +360,6 @@ class _CompactRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ZScheme c = ZScheme.of(context);
     return SizedBox(
       width: ZLayout.railWidth,
       child: Column(
@@ -367,18 +369,11 @@ class _CompactRail extends StatelessWidget {
             child: ZMark(size: 28),
           ),
           for (int index = 0; index < _destinationsFor(context.strings).length; index++)
-            Expanded(
-              child: _RailItem(
-                destination: _destinationsFor(context.strings)[index],
-                selected: currentIndex == index,
-                onTap: () => onSelect(index),
-              ),
+            _RailItem(
+              destination: _destinationsFor(context.strings)[index],
+              selected: currentIndex == index,
+              onTap: () => onSelect(index),
             ),
-          Text(
-            'v1.0',
-            style: TextStyle(fontSize: 10, color: c.textMuted),
-          ),
-          const SizedBox(height: ZSpace.sm),
         ],
       ),
     );
@@ -399,9 +394,10 @@ class _RailItem extends StatelessWidget {
       message: '${destination.label}  (${destination.shortcut})',
       child: InkWell(
         onTap: onTap,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: <Widget>[
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: ZSpace.sm, horizontal: ZSpace.xxs),
+          child: Column(
+            children: <Widget>[
             AnimatedContainer(
               duration: ZMotion.fast,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
@@ -421,12 +417,13 @@ class _RailItem extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 11,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selected ? c.text : c.textMuted,
               ),
             ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 /// never talks to libmpv or a concrete video source directly.
 enum PlaybackStatus { idle, loading, buffering, ready, playing, paused, ended, error }
 
+/// Why playback stopped. The interface words it; the raw cause stays in
+/// [PlaybackSnapshot.errorDetail].
+enum PlaybackError { failed, noStream, rejected, timeout }
+
 /// How the video frame is fitted into the player surface.
 enum PlayerFit { contain, cover, fill }
 
@@ -66,25 +70,22 @@ class PlaybackAudioTrack {
     this.languageCode,
     this.bitrate,
     this.isDefault = false,
+    this.isOriginal = false,
     this.isDescriptive = false,
   });
 
   final String id;
+
+  /// Empty when the source does not name the track; the interface then shows
+  /// its own wording for a default or original track.
   final String label;
   final String? languageCode;
   final String url;
   final int? bitrate;
   final bool isDefault;
+  final bool isOriginal;
   final bool isDescriptive;
 
-  String get detailLabel {
-    final List<String> parts = <String>[
-      if ((languageCode ?? '').isNotEmpty) languageCode!.toUpperCase(),
-      if (bitrate != null) '${(bitrate! / 1000).round()} kbps',
-      if (isDescriptive) 'descriptive',
-    ];
-    return parts.join(' · ');
-  }
 }
 
 /// A subtitle/caption track. Timestamps come from the source and are rendered
@@ -167,6 +168,10 @@ class PlaybackException implements Exception {
 
   final String message;
   final List<SourceAttempt> attempts;
+
+  bool get allTimedOut =>
+      attempts.isNotEmpty &&
+      attempts.every((SourceAttempt a) => RegExp('timed? ?out', caseSensitive: false).hasMatch(a.message));
 
   String get detail => attempts.map((SourceAttempt a) => '${a.sourceLabel}: ${a.message}').join('\n');
 

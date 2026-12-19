@@ -184,7 +184,7 @@ void main() {
       selectedSubtitleId: null,
       subtitles: const <PlaybackSubtitle>[],
       fit: PlayerFit.contain,
-      errorMessage: 'failed',
+      error: PlaybackError.failed,
     );
     await tester.pumpWidget(_host(error));
     await tester.pump(const Duration(milliseconds: 300));

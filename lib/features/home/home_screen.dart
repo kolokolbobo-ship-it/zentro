@@ -8,12 +8,13 @@ import '../../core/formatters.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/downloads/download_manager.dart';
 import '../../data/recommendations/feed_builder.dart';
-import '../../data/recommendations/interest_profile.dart';
 import '../../data/settings/app_settings.dart';
 import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../common/actions.dart';
+import '../common/labels.dart';
+import '../library/library_screen.dart';
 
 final StateProvider<String?> homeCategoryProvider = StateProvider<String?>((Ref ref) => null);
 
@@ -30,14 +31,7 @@ final hasInterestSignalsProvider = FutureProvider.autoDispose<bool>((Ref ref) as
   ref.watch(recommendationsRevisionProvider);
   final AppSettings settings = ref.read(settingsControllerProvider);
   if (!settings.personalization) return false;
-  final library = ref.watch(libraryRepositoryProvider);
-  final InterestProfile profile = computeInterestProfile(
-    history: await library.history(limit: 300),
-    likes: await library.likedWithTimes(),
-    now: DateTime.now(),
-    resetAtMs: settings.recommendationResetAtMs,
-  );
-  return profile.hasSignals;
+  return (await loadInterestProfile(ref.watch(libraryRepositoryProvider), settings)).hasSignals;
 });
 
 final homeFeedProvider = FutureProvider.autoDispose<Page<Video>>((Ref ref) async {
@@ -66,6 +60,7 @@ final homeFeedProvider = FutureProvider.autoDispose<Page<Video>>((Ref ref) async
 });
 
 final homeContinueProvider = FutureProvider.autoDispose<List<HistoryEntry>>((Ref ref) {
+  ref.watch(libraryRevisionProvider);
   return ref.watch(libraryRepositoryProvider).continueWatching(limit: 10);
 });
 
@@ -87,6 +82,8 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
+    final bool personal = ref.watch(hasInterestSignalsProvider).valueOrNull ?? false;
     final AsyncValue<Page<Video>> feed = ref.watch(homeFeedProvider);
     final AsyncValue<List<VideoCategory>> categories = ref.watch(homeCategoriesProvider);
     final AsyncValue<List<HistoryEntry>> recent = ref.watch(homeContinueProvider);
@@ -104,13 +101,14 @@ class HomeScreen extends ConsumerWidget {
               title: '${greetingFor(context.strings)}.',
               subtitle: context.strings.worthWatchingToday,
               trailing: IconButton(
-                tooltip: 'Refresh',
+                tooltip: strings.refresh,
                 onPressed: () => _refresh(ref),
                 icon: const Icon(Icons.refresh_rounded, size: 20),
               ),
             ),
           ),
           recent.maybeWhen(
+            skipLoadingOnReload: true,
             data: (List<HistoryEntry> entries) {
               if (entries.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
               return SliverToBoxAdapter(
@@ -120,8 +118,8 @@ class HomeScreen extends ConsumerWidget {
                     ZSectionHeader(
                       title: context.strings.continueWatching,
                       trailing: TextButton(
-                        onPressed: () => context.go('/library?tab=history'),
-                        child: const Text('View all'),
+                        onPressed: () => openLibrary(context, ref, LibraryTab.history),
+                        child: Text(strings.viewAll),
                       ),
                     ),
                     SizedBox(
@@ -169,7 +167,7 @@ class HomeScreen extends ConsumerWidget {
                         ),
                         for (final VideoCategory category in values)
                           _CategoryChip(
-                            label: category.title,
+                            label: topicTitle(strings, category.id, category.title),
                             selected: selected == category.id,
                             onTap: () => ref.read(homeCategoryProvider.notifier).state = category.id,
                           ),
@@ -195,15 +193,11 @@ class HomeScreen extends ConsumerWidget {
           SliverToBoxAdapter(
             child: ZSectionHeader(
               title: selected != null
-                  ? 'Trending in this category'
-                  : ((ref.watch(hasInterestSignalsProvider).valueOrNull ?? false)
-                      ? context.strings.forYou
-                      : context.strings.trending),
-              subtitle: selected != null
-                  ? 'Popular with viewers in $region'
-                  : ((ref.watch(hasInterestSignalsProvider).valueOrNull ?? false)
-                      ? context.strings.forYouSubtitle
-                      : 'Popular with viewers in $region'),
+                  ? strings.trendingInCategory
+                  : (personal ? strings.forYou : strings.trending),
+              subtitle: selected == null && personal
+                  ? strings.forYouSubtitle
+                  : strings.regionLabel(regionTitle(strings, region)),
             ),
           ),
           ...feed.when(
@@ -214,8 +208,8 @@ class HomeScreen extends ConsumerWidget {
                     hasScrollBody: false,
                     child: ZEmptyState(
                       icon: Icons.explore_off_outlined,
-                      title: 'No trending videos found',
-                      message: 'Try another category or region in Settings.',
+                      title: strings.emptyFeed,
+                      message: strings.emptyFeedHint,
                       actionLabel: context.strings.settings,
                       onAction: () => context.go('/settings'),
                     ),
@@ -315,7 +309,6 @@ class _ContinueCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: <Widget>[
                     ZNetworkImage(url: entry.video.thumbnailUrl),
-                    const DecoratedBox(decoration: BoxDecoration(color: Color(0x33000000))),
                     Center(
                       child: Container(
                         width: 40,
@@ -341,7 +334,7 @@ class _ContinueCard extends StatelessWidget {
             ),
             const SizedBox(height: ZSpace.sm),
             Text(
-              entry.video.title,
+              entry.video.title.isEmpty ? context.strings.video : entry.video.title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall,

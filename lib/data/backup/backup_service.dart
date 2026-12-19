@@ -51,6 +51,7 @@ class BackupService {
     'playlists': <String>['id', 'name', 'description', 'is_system', 'created_at', 'updated_at'],
     'playlist_items': <String>['playlist_id', 'video_id', 'position', 'added_at'],
     'search_history': <String>['query', 'use_count', 'last_used_at'],
+    'interest_seeds': <String>['source', 'kind', 'key', 'title', 'weight', 'signals', 'created_at'],
   };
 
   Future<String> exportJson() async {
@@ -73,31 +74,39 @@ class BackupService {
     } catch (_) {
       throw const AppFailure(
         FailureKind.validation,
-        'That file is not valid JSON, so it was not restored.',
+        'The file is not valid JSON.',
+        messageKey: 'backupErrNot',
       );
     }
     if (decoded is! Map) {
       throw const AppFailure(
         FailureKind.validation,
-        'That file is not a Zentro backup.',
+        'The file is not a Zentro backup.',
+        messageKey: 'backupErrNot',
       );
     }
     final Map<String, dynamic> json = decoded.cast<String, dynamic>();
     if (json['app'] != 'zentro') {
-      throw const AppFailure(FailureKind.validation, 'That file is not a Zentro backup.');
+      throw const AppFailure(
+        FailureKind.validation,
+        'The file is not a Zentro backup.',
+        messageKey: 'backupErrNot',
+      );
     }
     final int format = (json['format'] as num?)?.toInt() ?? 0;
     if (format > formatVersion) {
       throw AppFailure(
         FailureKind.validation,
-        'This backup was made by a newer Zentro version. Update Zentro, then try again.',
+        'The backup was made by a newer Zentro.',
+        messageKey: 'backupErrNew',
         detail: 'format=$format',
       );
     }
     if (format < 1) {
       throw const AppFailure(
         FailureKind.validation,
-        'This backup format is not supported.',
+        'The backup format is not supported.',
+        messageKey: 'backupErrInvalid',
       );
     }
 
@@ -111,7 +120,8 @@ class BackupService {
       if (raw is! List) {
         throw AppFailure(
           FailureKind.validation,
-          'The backup is missing valid ${entry.key} data.',
+          'The backup has no valid ${entry.key} data.',
+          messageKey: 'backupErrInvalid',
         );
       }
       final List<Map<String, Object?>> clean = <Map<String, Object?>>[];
@@ -134,7 +144,24 @@ class BackupService {
       });
     }
 
-    await _database.db.transaction((Transaction txn) async {
+    try {
+      await _replaceEverything(rows, settings);
+    } on DatabaseException catch (error) {
+      // A row that breaks the schema. The transaction has rolled back.
+      throw AppFailure(
+        FailureKind.validation,
+        'The backup contains invalid data.',
+        messageKey: 'backupErrInvalid',
+        detail: '$error',
+      );
+    }
+  }
+
+  Future<void> _replaceEverything(
+    Map<String, List<Map<String, Object?>>> rows,
+    Map<String, String> settings,
+  ) {
+    return _database.db.transaction((Transaction txn) async {
       // Children first to satisfy foreign keys. Downloads are deliberately
       // not backed up: their files live in this device's private storage.
       for (final String table in <String>[
@@ -149,6 +176,7 @@ class BackupService {
         'playlists',
         'videos',
         'channels',
+        'interest_seeds',
       ]) {
         await txn.delete(table);
       }
@@ -164,6 +192,7 @@ class BackupService {
         'subscriptions',
         'playlist_items',
         'search_history',
+        'interest_seeds',
       ]) {
         final Batch batch = txn.batch();
         for (final Map<String, Object?> row in rows[table] ?? const <Map<String, Object?>>[]) {

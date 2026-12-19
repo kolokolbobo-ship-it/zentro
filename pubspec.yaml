@@ -1,7 +1,7 @@
 name: zentro
 description: "Zentro - a local-first video app for Windows and Android."
 publish_to: "none"
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.14.0
@@ -47,8 +47,12 @@ dependencies:
   flutter_scene: ^0.24.6
   hooks: ^2.2.0
   vector_math: ^2.4.3
+  archive: ^4.7.1
+  cryptography: ^2.9.0
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0

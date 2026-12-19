@@ -6,9 +6,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../data/youtube/models.dart';
 import '../../design/tokens.dart';
-import '../../playback/playback_models.dart';
 import '../../playback/player_controller.dart';
 import '../../playback/player_view.dart';
 
@@ -34,6 +34,7 @@ class MiniPlayerOverlay extends ConsumerStatefulWidget {
 class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
   double _dx = 0;
   double _dy = 0;
+  final GlobalKey _card = GlobalKey();
   Timer? _progressTimer;
 
   @override
@@ -56,6 +57,12 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
     await ref.read(libraryRepositoryProvider).updateProgress(id, snapshot.position, snapshot.duration);
   }
 
+  /// How far up the card may go without leaving the window.
+  double _maxDy(Size area, double baseBottom, double cardWidth) {
+    final double cardHeight = cardWidth * 9 / 16 + 60;
+    return math.max(0, area.height - MediaQuery.paddingOf(context).top - baseBottom - cardHeight - 12);
+  }
+
   void _expand(String videoId) {
     context.push('/watch/$videoId');
   }
@@ -76,6 +83,9 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
         final double screenWidth = MediaQuery.sizeOf(context).width;
         final bool desktop = screenWidth >= 900;
         final double cardWidth = desktop ? 340 : math.min(300.0, screenWidth * 0.62);
+        final ZScheme c = ZScheme.of(context);
+        final AppStrings strings = context.strings;
+        final Size area = MediaQuery.sizeOf(context);
         final double baseBottom = MediaQuery.paddingOf(context).bottom + (desktop ? 16 : 84);
         final Video? video = ref.watch(_miniVideoProvider(videoId)).valueOrNull;
 
@@ -83,14 +93,20 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
           child: Stack(
             children: <Widget>[
               Positioned(
-                right: 12 + _dx,
-                bottom: baseBottom + _dy,
+                key: _card,
+                // The window can shrink after the card was moved.
+                right: 12 + _dx.clamp(0, math.max(0, screenWidth - cardWidth - 24)).toDouble(),
+                bottom: baseBottom + _dy.clamp(0, _maxDy(area, baseBottom, cardWidth)).toDouble(),
                 width: cardWidth,
                 child: GestureDetector(
                   onPanUpdate: (DragUpdateDetails details) {
                     setState(() {
-                      _dx = (_dx - details.delta.dx).clamp(0.0, screenWidth - 160);
-                      _dy = (_dy - details.delta.dy).clamp(0.0, 420.0);
+                      _dx = (_dx - details.delta.dx)
+                          .clamp(0, math.max(0, screenWidth - cardWidth - 24))
+                          .toDouble();
+                      _dy = (_dy - details.delta.dy)
+                          .clamp(0, _maxDy(area, baseBottom, cardWidth))
+                          .toDouble();
                     });
                   },
                   child: Material(
@@ -98,9 +114,7 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
                     child: Container(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(ZRadius.md),
-                        boxShadow: const <BoxShadow>[
-                          BoxShadow(color: Color(0x66000000), blurRadius: 18, offset: Offset(0, 6)),
-                        ],
+                        boxShadow: <BoxShadow>[zShadow(c)],
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(ZRadius.md),
@@ -122,42 +136,46 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
                               ),
                             ),
                             Container(
-                              color: const Color(0xFF14171F),
+                              color: c.surfaceRaised,
                               padding: const EdgeInsets.fromLTRB(ZSpace.sm, ZSpace.xs, ZSpace.xs, ZSpace.xs),
                               child: Row(
                                 children: <Widget>[
                                   Expanded(
                                     child: Text(
-                                      video?.title ?? (snapshot.status == PlaybackStatus.error ? 'Playback error' : 'Loading…'),
+                                      snapshot.hasError
+                                          ? strings.playbackError
+                                          : (video?.title.isNotEmpty ?? false)
+                                          ? video!.title
+                                          : strings.loading,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w600),
+                                      style: TextStyle(color: c.text, fontSize: 12.5, fontWeight: FontWeight.w600),
                                     ),
                                   ),
                                   IconButton(
-                                    tooltip: snapshot.isPlaying ? 'Pause' : 'Play',
+                                    tooltip: snapshot.isPlaying ? strings.pause : strings.play,
                                     onPressed: () => unawaited(controller.togglePlay()),
                                     icon: Icon(
                                       snapshot.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                                      color: Colors.white,
+                                      color: c.text,
                                       size: 20,
                                     ),
                                     visualDensity: VisualDensity.compact,
                                   ),
                                   IconButton(
-                                    tooltip: 'Close mini player',
+                                    tooltip: strings.closeMiniPlayer,
                                     onPressed: () => unawaited(controller.stopAndClear()),
-                                    icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 18),
+                                    icon: Icon(Icons.close_rounded, color: c.textSecondary, size: 18),
                                     visualDensity: VisualDensity.compact,
                                   ),
                                 ],
                               ),
                             ),
                             LinearProgressIndicator(
-                              value: snapshot.duration > Duration.zero ? snapshot.progress : null,
+                              value: snapshot.hasError || snapshot.duration > Duration.zero ? snapshot.progress : null,
                               minHeight: 2.5,
-                              backgroundColor: const Color(0xFF14171F),
-                              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF7C6CFF)),
+                              backgroundColor: c.surfaceAlt,
+                              valueColor: AlwaysStoppedAnimation<Color>(c.accent),
                             ),
                           ],
                         ),

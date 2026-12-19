@@ -25,7 +25,10 @@ import 'playback/player_controller.dart';
 import 'playback/source_manager.dart';
 import 'core/share_links.dart';
 
-Future<void> main() async {
+Future<void> main() => runZentro();
+
+/// [overrides] lets the checks in integration_test/ answer file dialogs.
+Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Initialises the libmpv/libmpv-android engine used by the player.
   MediaKit.ensureInitialized();
@@ -79,10 +82,11 @@ Future<void> main() async {
   try {
     database = await AppDatabase.open();
   } catch (error) {
+    // The saved language is in the database that failed to open.
+    final AppStrings strings = stringsForLocale(Platform.localeName);
     runApp(_BootstrapFailureApp(
-      title: 'Zentro could not open its local database',
-      message: 'The library file could not be created or opened. Check that the app data folder is writable, '
-          'then start Zentro again.',
+      title: strings.startupFailed,
+      message: strings.startupFailedText,
       detail: '$error',
     ));
     return;
@@ -108,9 +112,9 @@ Future<void> main() async {
           sharedController!,
           enabled: settings.backgroundPlayback,
         ),
-        config: const AudioServiceConfig(
+        config: AudioServiceConfig(
           androidNotificationChannelId: 'app.zentro.playback',
-          androidNotificationChannelName: 'Playback',
+          androidNotificationChannelName: stringsForLocale(settings.languageCode).playback,
           androidNotificationIcon: 'mipmap/launcher_icon',
           androidNotificationOngoing: true,
           androidStopForegroundOnPause: true,
@@ -129,6 +133,7 @@ Future<void> main() async {
         initialSettingsProvider.overrideWithValue(settings),
         if (sharedController != null)
           playbackControllerProvider.overrideWithValue(sharedController),
+        ...overrides,
       ],
       child: const ZentroApp(),
     ),
@@ -164,7 +169,7 @@ class _BootstrapFailureApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: context.strings.appName,
+      title: appName,
       theme: buildZTheme(Brightness.dark),
       home: Scaffold(
         body: Center(

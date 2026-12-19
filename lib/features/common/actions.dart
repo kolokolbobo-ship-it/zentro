@@ -8,16 +8,18 @@ import 'package:share_plus/share_plus.dart';
 import '../../app/providers.dart';
 import '../../core/share_links.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../data/repositories/library_repository.dart';
 import '../../data/youtube/models.dart';
 import '../../design/tokens.dart';
 import '../downloads/download_sheet.dart';
+import 'playlist_sheet.dart';
 
 /// Copies the Zentro link for [video] (not a third-party watch page).
 Future<void> copyVideoLink(BuildContext context, Video video) async {
   await Clipboard.setData(ClipboardData(text: zentroVideoLink(video.id)));
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Zentro link copied')),
+      SnackBar(content: Text(context.strings.linkCopied)),
     );
   }
 }
@@ -43,17 +45,19 @@ Future<void> showShareVideoDialog({
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (BuildContext sheetContext) {
       final ZScheme c = ZScheme.of(sheetContext);
+      final AppStrings strings = sheetContext.strings;
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(ZSpace.lg, 0, ZSpace.lg, ZSpace.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               Text(
-                'Share video',
+                strings.shareVideo,
                 style: Theme.of(sheetContext).textTheme.titleMedium,
                 textAlign: TextAlign.center,
               ),
@@ -73,7 +77,12 @@ Future<void> showShareVideoDialog({
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(ZRadius.md),
                   ),
-                  child: QrImageView(data: link, version: QrVersions.auto, size: 176),
+                  child: QrImageView(
+                    data: link,
+                    version: QrVersions.auto,
+                    size: 176,
+                    semanticsLabel: strings.share,
+                  ),
                 ),
               ),
               const SizedBox(height: ZSpace.md),
@@ -87,16 +96,13 @@ Future<void> showShareVideoDialog({
                 children: <Widget>[
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: link));
-                        if (sheetContext.mounted) {
-                          ScaffoldMessenger.of(sheetContext).showSnackBar(
-                            const SnackBar(content: Text('Zentro link copied')),
-                          );
-                        }
+                      onPressed: () {
+                        // The message shows under the sheet, so close it first.
+                        Navigator.pop(sheetContext);
+                        copyVideoLink(context, video);
                       },
                       icon: const Icon(Icons.link_rounded, size: 17),
-                      label: const Text('Copy link'),
+                      label: Text(strings.copyLink),
                     ),
                   ),
                   const SizedBox(width: ZSpace.sm),
@@ -104,14 +110,14 @@ Future<void> showShareVideoDialog({
                     child: FilledButton.tonalIcon(
                       onPressed: () => shareVideo(video),
                       icon: const Icon(Icons.share_outlined, size: 17),
-                      label: const Text('Share'),
+                      label: Text(strings.share),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: ZSpace.sm),
               Text(
-                'Anyone with this link or QR opens the video in Zentro.',
+                strings.shareVideoHint,
                 textAlign: TextAlign.center,
                 style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(color: c.textMuted),
               ),
@@ -129,31 +135,20 @@ Future<void> notInterestedVideo({
   required WidgetRef ref,
   required Video video,
 }) async {
-  final library = ref.read(libraryRepositoryProvider);
-  final String? categoryId = video.categoryId;
-  if (categoryId != null && categoryId.isNotEmpty) {
-    await library.blockCategory(categoryId, '');
-  } else {
-    await library.dismissVideo(video.id);
-  }
-  ref.invalidate(recommendationsRevisionProvider);
+  final LibraryRepository library = ref.read(libraryRepositoryProvider);
+  // The notifier outlives the screen, so Undo works after leaving it.
+  final StateController<int> feed = ref.read(recommendationsRevisionProvider.notifier);
+  await library.dismissVideo(video.id);
+  feed.state++;
   if (!context.mounted) return;
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(
-        categoryId != null && categoryId.isNotEmpty
-            ? 'Got it — fewer videos like this.'
-            : 'Got it — we will show less like this.',
-      ),
+      content: Text(context.strings.notInterestedToast),
       action: SnackBarAction(
-        label: 'Undo',
+        label: context.strings.undo,
         onPressed: () async {
-          if (categoryId != null && categoryId.isNotEmpty) {
-            await library.unblockCategory(categoryId);
-          } else {
-            await library.undismissVideo(video.id);
-          }
-          ref.invalidate(recommendationsRevisionProvider);
+          await library.undismissVideo(video.id);
+          feed.state++;
         },
       ),
     ),
@@ -165,17 +160,20 @@ Future<void> showVideoActions({
   required WidgetRef ref,
   required Video video,
 }) async {
-  final library = ref.read(libraryRepositoryProvider);
+  final LibraryRepository library = ref.read(libraryRepositoryProvider);
+  final StateController<int> feed = ref.read(recommendationsRevisionProvider.notifier);
   final bool liked = await library.isLiked(video.id);
   if (!context.mounted) return;
 
   await showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     builder: (BuildContext sheetContext) {
       final ZScheme c = ZScheme.of(sheetContext);
+      final AppStrings strings = sheetContext.strings;
       return SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(ZSpace.sm, 0, ZSpace.sm, ZSpace.sm),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -185,22 +183,29 @@ Future<void> showVideoActions({
                   liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,
                   color: liked ? c.accentStrong : null,
                 ),
-                title: Text(liked ? 'Liked' : 'Like'),
+                title: Text(liked ? strings.liked : strings.like),
                 onTap: () async {
                   Navigator.pop(sheetContext);
                   final bool now = await library.toggleLike(video);
-                  ref.invalidate(isLikedProvider(video.id));
-                  ref.invalidate(recommendationsRevisionProvider);
+                  feed.state++;
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(now ? 'Liked' : 'Like removed')),
+                      SnackBar(content: Text(now ? strings.liked : strings.likeRemoved)),
                     );
                   }
                 },
               ),
               ListTile(
+                leading: const Icon(Icons.playlist_add_rounded),
+                title: Text(strings.saveToPlaylist),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  showSaveToPlaylistSheet(context: context, video: video);
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.download_rounded),
-                title: const Text('Download'),
+                title: Text(strings.download),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   showDownloadSheet(context: context, ref: ref, video: video);
@@ -208,7 +213,7 @@ Future<void> showVideoActions({
               ),
               ListTile(
                 leading: const Icon(Icons.share_outlined),
-                title: Text(context.strings.share),
+                title: Text(strings.share),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   showShareVideoDialog(context: context, video: video);
@@ -216,7 +221,7 @@ Future<void> showVideoActions({
               ),
               ListTile(
                 leading: const Icon(Icons.link_rounded),
-                title: const Text('Copy Zentro link'),
+                title: Text(strings.copyLink),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   copyVideoLink(context, video);
@@ -224,7 +229,7 @@ Future<void> showVideoActions({
               ),
               ListTile(
                 leading: const Icon(Icons.visibility_off_outlined),
-                title: const Text('Not interested'),
+                title: Text(strings.notInterested),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   notInterestedVideo(context: context, ref: ref, video: video);
@@ -233,7 +238,7 @@ Future<void> showVideoActions({
               if (video.channelId.isNotEmpty)
                 ListTile(
                   leading: const Icon(Icons.person_outline_rounded),
-                  title: const Text('Open channel'),
+                  title: Text(strings.openChannel),
                   onTap: () {
                     Navigator.pop(sheetContext);
                     context.push('/channel/${video.channelId}');

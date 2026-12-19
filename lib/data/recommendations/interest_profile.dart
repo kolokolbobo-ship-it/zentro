@@ -2,15 +2,70 @@ import 'dart:math' as math;
 
 import '../youtube/models.dart';
 
-/// Interest scores derived exclusively from on-device activity: watch
-/// history (completion, rewatches, skips) and local likes. Nothing is read
-/// from outside Zentro, and nothing is invented when metadata is missing —
-/// videos without a category only ever contribute to their channel score.
+enum InterestKind { channel, topic }
+
+/// One interest imported by the user (YouTube archive or Zentro Code), as
+/// opposed to learned from watching on this device.
+class InterestSeed {
+  const InterestSeed({
+    required this.source,
+    required this.kind,
+    required this.key,
+    required this.title,
+    required this.weight,
+    required this.signals,
+    required this.createdAt,
+  });
+
+  static const String sourceYouTube = 'youtube';
+  static const String sourceZentro = 'zentro';
+
+  final String source;
+  final InterestKind kind;
+
+  /// Channel id or topic id.
+  final String key;
+  final String title;
+  final double weight;
+
+  /// How many records support this interest.
+  final int signals;
+  final DateTime createdAt;
+
+  Map<String, Object?> toDb() => <String, Object?>{
+    'source': source,
+    'kind': kind.name,
+    'key': key,
+    'title': title,
+    'weight': weight,
+    'signals': signals,
+    'created_at': createdAt.millisecondsSinceEpoch,
+  };
+
+  factory InterestSeed.fromDb(Map<String, Object?> row) => InterestSeed(
+    source: (row['source'] as String?) ?? '',
+    kind: row['kind'] == InterestKind.topic.name ? InterestKind.topic : InterestKind.channel,
+    key: (row['key'] as String?) ?? '',
+    title: (row['title'] as String?) ?? '',
+    weight: (row['weight'] as num?)?.toDouble() ?? 0,
+    signals: (row['signals'] as num?)?.toInt() ?? 0,
+    createdAt: DateTime.fromMillisecondsSinceEpoch((row['created_at'] as num?)?.toInt() ?? 0),
+  );
+}
+
+/// Interest scores derived from on-device activity — watch history
+/// (completion, rewatches, skips) and local likes — plus interests the user
+/// imported themselves. Nothing is invented when metadata is missing: videos
+/// without a category only ever contribute to their channel score.
 class InterestProfile {
   const InterestProfile({
     required this.categoryScores,
     required this.channelScores,
+    this.channelTitles = const <String, String>{},
   });
+
+  /// channelId -> name, where one is known.
+  final Map<String, String> channelTitles;
 
   /// categoryId -> weighted score (can be negative for skipped categories).
   final Map<String, double> categoryScores;
@@ -21,6 +76,14 @@ class InterestProfile {
   bool get hasSignals =>
       categoryScores.values.any((double s) => s > 0) ||
       channelScores.values.any((double s) => s > 0);
+
+  /// Channels with a positive score, best first.
+  List<String> topChannels({int count = 5}) {
+    final List<MapEntry<String, double>> entries =
+        channelScores.entries.where((MapEntry<String, double> e) => e.value > 0).toList()
+          ..sort((MapEntry<String, double> a, MapEntry<String, double> b) => b.value.compareTo(a.value));
+    return entries.take(count).map((MapEntry<String, double> e) => e.key).toList(growable: false);
+  }
 
   /// Categories with a positive score, best first. Pure-numeric ids are
   /// legacy Data API category ids from before the source switch and are
@@ -41,10 +104,14 @@ class InterestProfile {
 /// Half-life for signal decay: a signal from 30 days ago weighs half.
 const Duration _halfLife = Duration(days: 30);
 
-double _decay(DateTime at, DateTime now) {
+/// Imported interests fade more slowly than single views: they summarise
+/// months of activity, but must still give way to what is watched here.
+const Duration _seedHalfLife = Duration(days: 90);
+
+double _decay(DateTime at, DateTime now, [Duration halfLife = _halfLife]) {
   final double ageDays = now.difference(at).inMicroseconds / Duration.microsecondsPerDay;
   if (ageDays <= 0) return 1;
-  return math.pow(0.5, ageDays / _halfLife.inDays).toDouble();
+  return math.pow(0.5, ageDays / halfLife.inDays).toDouble();
 }
 
 double _completionWeight(double progress, Duration duration) {
@@ -63,8 +130,10 @@ InterestProfile computeInterestProfile({
   required List<HistoryEntry> history,
   required List<(Video, DateTime)> likes,
   required DateTime now,
+  List<InterestSeed> seeds = const <InterestSeed>[],
   int resetAtMs = 0,
 }) {
+  final Map<String, String> channelTitles = <String, String>{};
   final Map<String, double> categories = <String, double>{};
   final Map<String, double> channels = <String, double>{};
 
@@ -76,6 +145,7 @@ InterestProfile computeInterestProfile({
     }
     if (video.channelId.isNotEmpty) {
       channels[video.channelId] = (channels[video.channelId] ?? 0) + weight * 0.6;
+      if (video.channelTitle.isNotEmpty) channelTitles[video.channelId] = video.channelTitle;
     }
   }
 
@@ -93,5 +163,25 @@ InterestProfile computeInterestProfile({
     add(video, 2.5 * _decay(likedAt, now));
   }
 
-  return InterestProfile(categoryScores: categories, channelScores: channels);
+  // The same interest can arrive twice: from YouTube and inside a Zentro Code
+  // made after that import. It counts once, at its strongest.
+  final Map<(InterestKind, String), double> imported = <(InterestKind, String), double>{};
+  for (final InterestSeed seed in seeds) {
+    if (seed.createdAt.millisecondsSinceEpoch <= resetAtMs || seed.key.isEmpty) continue;
+    final (InterestKind, String) key = (seed.kind, seed.key);
+    imported[key] = math.max(imported[key] ?? 0, seed.weight * _decay(seed.createdAt, now, _seedHalfLife));
+    if (seed.kind == InterestKind.channel && seed.title.isNotEmpty) {
+      channelTitles.putIfAbsent(seed.key, () => seed.title);
+    }
+  }
+  imported.forEach(((InterestKind, String) key, double weight) {
+    final Map<String, double> scores = key.$1 == InterestKind.topic ? categories : channels;
+    scores[key.$2] = (scores[key.$2] ?? 0) + weight;
+  });
+
+  return InterestProfile(
+    categoryScores: categories,
+    channelScores: channels,
+    channelTitles: channelTitles,
+  );
 }

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/formatters.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../design/tokens.dart';
 
 /// Zentro like pill: filled/outlined thumb, public count, a spring
@@ -61,7 +62,8 @@ class _LikeButtonState extends ConsumerState<LikeButton>
     final int shown = (base ?? 0) + (widget.liked ? 1 : 0);
     return Semantics(
       button: true,
-      label: widget.liked ? 'Unlike' : 'Like',
+      selected: widget.liked,
+      label: widget.liked ? context.strings.liked : context.strings.like,
       child: GestureDetector(
         onTap: _tap,
         child: Stack(
@@ -97,7 +99,7 @@ class _LikeButtonState extends ConsumerState<LikeButton>
                   if (base != null && shown > 0) ...<Widget>[
                     const SizedBox(width: 7),
                     Text(
-                      compactCount(shown),
+                      compactCount(shown, locale: context.strings.languageCode),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,

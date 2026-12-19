@@ -472,16 +472,15 @@ class LibraryDao {
     final String clean = query.trim();
     if (clean.isEmpty) return;
     final int now = DateTime.now().millisecondsSinceEpoch;
-    await _db.rawInsert(
-      '''
-      INSERT INTO search_history (query, use_count, last_used_at)
-      VALUES (?, 1, ?)
-      ON CONFLICT(query) DO UPDATE SET
-        use_count = search_history.use_count + 1,
-        last_used_at = excluded.last_used_at
-      ''',
-      <Object?>[clean, now],
-    );
+    await _db.transaction((Transaction txn) async {
+      final int updated = await txn.rawUpdate(
+        'UPDATE search_history SET use_count = use_count + 1, last_used_at = ? WHERE query = ?',
+        <Object?>[now, clean],
+      );
+      if (updated == 0) {
+        await txn.insert('search_history', <String, Object?>{'query': clean, 'last_used_at': now});
+      }
+    });
   }
 
   Future<List<String>> searchHistory({int limit = 20}) async {

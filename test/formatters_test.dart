@@ -1,7 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zentro/core/formatters.dart';
+import 'package:zentro/core/l10n/app_strings.dart';
 
 void main() {
+  final AppStrings en = stringsForLocale('en');
+  final AppStrings ru = stringsForLocale('ru');
+
   group('parseIsoDuration', () {
     test('parses hours, minutes and seconds', () {
       expect(parseIsoDuration('PT1H2M3S'), const Duration(hours: 1, minutes: 2, seconds: 3));
@@ -58,9 +62,16 @@ void main() {
     });
 
     test('labels views', () {
-      expect(viewLabel(null), 'Views unavailable');
-      expect(viewLabel(1), '1 view');
-      expect(viewLabel(1500), '1.5K views');
+      expect(viewLabel(en, null), '');
+      expect(viewLabel(en, 1), '1 view');
+      expect(viewLabel(en, 1500), '1.5K views');
+    });
+
+    test('picks the Russian plural form', () {
+      expect(ru.videosCount(1), '1 видео');
+      expect(relativeTime(ru, DateTime.utc(2026, 1, 1), now: DateTime.utc(2026, 1, 2)), '1 день назад');
+      expect(relativeTime(ru, DateTime.utc(2026, 1, 1), now: DateTime.utc(2026, 1, 4)), '3 дня назад');
+      expect(relativeTime(ru, DateTime.utc(2026, 1, 1), now: DateTime.utc(2026, 1, 6)), '5 дней назад');
     });
   });
 
@@ -68,24 +79,24 @@ void main() {
     final DateTime now = DateTime.utc(2026, 12, 14, 12);
 
     test('describes recent instants', () {
-      expect(relativeTime(now, now: now), 'just now');
-      expect(relativeTime(now.subtract(const Duration(minutes: 1)), now: now), '1 minute ago');
-      expect(relativeTime(now.subtract(const Duration(hours: 2)), now: now), '2 hours ago');
-      expect(relativeTime(now.subtract(const Duration(days: 3)), now: now), '3 days ago');
-      expect(relativeTime(now.subtract(const Duration(days: 14)), now: now), '2 weeks ago');
-      expect(relativeTime(now.subtract(const Duration(days: 60)), now: now), '2 months ago');
-      expect(relativeTime(now.subtract(const Duration(days: 365)), now: now), '1 year ago');
+      expect(relativeTime(en, now, now: now), 'just now');
+      expect(relativeTime(en, now.subtract(const Duration(minutes: 1)), now: now), '1 minute ago');
+      expect(relativeTime(en, now.subtract(const Duration(hours: 2)), now: now), '2 hours ago');
+      expect(relativeTime(en, now.subtract(const Duration(days: 3)), now: now), '3 days ago');
+      expect(relativeTime(en, now.subtract(const Duration(days: 14)), now: now), '2 weeks ago');
+      expect(relativeTime(en, now.subtract(const Duration(days: 60)), now: now), '2 months ago');
+      expect(relativeTime(en, now.subtract(const Duration(days: 365)), now: now), '1 year ago');
     });
 
     test('treats future timestamps as just now', () {
-      expect(relativeTime(now.add(const Duration(days: 1)), now: now), 'just now');
+      expect(relativeTime(en, now.add(const Duration(days: 1)), now: now), 'just now');
     });
   });
 
   test('formatBytes uses binary units', () {
-    expect(formatBytes(512), '512 B');
-    expect(formatBytes(2048), '2.0 KB');
-    expect(formatBytes(5 * 1024 * 1024), '5.0 MB');
-    expect(formatBytes(3 * 1024 * 1024 * 1024), '3.0 GB');
+    expect(formatBytes(en, 512), '512 B');
+    expect(formatBytes(en, 2048), '2.0 KB');
+    expect(formatBytes(en, 5 * 1024 * 1024), '5.0 MB');
+    expect(formatBytes(en, 3 * 1024 * 1024 * 1024), '3.0 GB');
   });
 }

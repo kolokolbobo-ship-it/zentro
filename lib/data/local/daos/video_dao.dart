@@ -7,49 +7,18 @@ class VideoDao {
 
   final Database _db;
 
-  static const String _upsertSql = '''
-    INSERT INTO videos (
-      id, title, description, channel_id, channel_title, published_at,
-      thumbnail_url, duration_seconds, view_count, like_count, category_id,
-      is_short, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      title = excluded.title,
-      description = excluded.description,
-      channel_id = excluded.channel_id,
-      channel_title = excluded.channel_title,
-      published_at = excluded.published_at,
-      thumbnail_url = excluded.thumbnail_url,
-      duration_seconds = excluded.duration_seconds,
-      view_count = excluded.view_count,
-      like_count = excluded.like_count,
-      category_id = excluded.category_id,
-      is_short = excluded.is_short,
-      updated_at = excluded.updated_at
-  ''';
-
-  List<Object?> _args(Video video) {
+  /// Insert, then update. Not `ON CONFLICT … DO UPDATE`: Android 10 ships
+  /// SQLite 3.22, which does not have it. Not `REPLACE` either: it deletes
+  /// the row first and would cascade to history, likes and playlists.
+  static void _upsert(Batch batch, Video video) {
     final Map<String, Object?> row = video.toDb();
-    return <Object?>[
-      row['id'],
-      row['title'],
-      row['description'],
-      row['channel_id'],
-      row['channel_title'],
-      row['published_at'],
-      row['thumbnail_url'],
-      row['duration_seconds'],
-      row['view_count'],
-      row['like_count'],
-      row['category_id'],
-      row['is_short'],
-      row['updated_at'],
-    ];
+    batch.insert('videos', row, conflictAlgorithm: ConflictAlgorithm.ignore);
+    batch.update('videos', row, where: 'id = ?', whereArgs: <Object?>[video.id]);
   }
 
   Future<void> upsert(Video video) async {
     if (video.id.isEmpty) return;
-    await _db.rawInsert(_upsertSql, _args(video));
+    await upsertAll(<Video>[video]);
   }
 
   Future<void> upsertAll(Iterable<Video> videos) async {
@@ -58,7 +27,7 @@ class VideoDao {
     await _db.transaction((Transaction txn) async {
       final Batch batch = txn.batch();
       for (final Video video in valid) {
-        batch.rawInsert(_upsertSql, _args(video));
+        _upsert(batch, video);
       }
       await batch.commit(noResult: true);
     });
@@ -106,18 +75,25 @@ class VideoDao {
   Future<void> recordWatchStart(Video video, {Duration position = Duration.zero}) async {
     await upsert(video);
     final int now = DateTime.now().millisecondsSinceEpoch;
-    await _db.rawInsert(
-      '''
-      INSERT INTO history (video_id, position_ms, duration_ms, play_count, watched_at)
-      VALUES (?, ?, ?, 1, ?)
-      ON CONFLICT(video_id) DO UPDATE SET
-        position_ms = excluded.position_ms,
-        duration_ms = MAX(history.duration_ms, excluded.duration_ms),
-        play_count = history.play_count + 1,
-        watched_at = excluded.watched_at
-      ''',
-      <Object?>[video.id, position.inMilliseconds, video.duration.inMilliseconds, now],
-    );
+    final int positionMs = position.inMilliseconds;
+    final int durationMs = video.duration.inMilliseconds;
+    await _db.transaction((Transaction txn) async {
+      final int updated = await txn.rawUpdate(
+        '''
+        UPDATE history SET
+          position_ms = ?, duration_ms = MAX(duration_ms, ?), play_count = play_count + 1, watched_at = ?
+        WHERE video_id = ?
+        ''',
+        <Object?>[positionMs, durationMs, now, video.id],
+      );
+      if (updated > 0) return;
+      await txn.insert('history', <String, Object?>{
+        'video_id': video.id,
+        'position_ms': positionMs,
+        'duration_ms': durationMs,
+        'watched_at': now,
+      });
+    });
   }
 
   Future<void> updateProgress(
@@ -207,6 +183,11 @@ class VideoDao {
 
   Future<void> clearHistory() async {
     await _db.delete('history');
+  }
+
+  Future<Set<String>> watchedIds() async {
+    final List<Map<String, Object?>> rows = await _db.query('history', columns: <String>['video_id']);
+    return rows.map((Map<String, Object?> row) => row['video_id'] as String).toSet();
   }
 
   Future<int> historyCount() async {

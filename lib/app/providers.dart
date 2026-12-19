@@ -6,6 +6,7 @@ import '../data/local/app_database.dart';
 import '../data/repositories/catalog_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/settings_repository.dart';
+import '../data/repositories/video_details_loader.dart';
 import '../data/settings/app_settings.dart';
 import '../data/youtube/data_source.dart';
 import '../data/youtube/piped_invidious_data_source.dart';
@@ -21,7 +22,6 @@ import '../playback/source_manager.dart';
 final Provider<AppDatabase> databaseProvider = Provider<AppDatabase>(
   (Ref ref) => throw StateError('databaseProvider must be overridden at startup'),
 );
-
 
 final Provider<SettingsRepository> settingsRepositoryProvider = Provider<SettingsRepository>(
   (Ref ref) => SettingsRepository(ref.watch(databaseProvider).settings),
@@ -59,22 +59,46 @@ final Provider<CatalogRepository> catalogRepositoryProvider = Provider<CatalogRe
   );
 });
 
+/// Grows with every library write (likes, history, playlists, imports…).
+/// Lists watch it, so no screen keeps showing old data.
+final StateProvider<int> libraryRevisionProvider = StateProvider<int>((Ref ref) => 0);
+
 final Provider<LibraryRepository> libraryRepositoryProvider = Provider<LibraryRepository>((Ref ref) {
   final AppDatabase database = ref.watch(databaseProvider);
   final SettingsRepository settings = ref.watch(settingsRepositoryProvider);
   return LibraryRepository(
     library: database.library,
     videos: database.videos,
+    interests: database.interests,
     settings: settings.load,
+    onChanged: () => ref.read(libraryRevisionProvider.notifier).state++,
   );
 });
+
+final Provider<VideoDetailsLoader> videoDetailsLoaderProvider = Provider<VideoDetailsLoader>((Ref ref) {
+  final VideoDetailsLoader loader = VideoDetailsLoader(
+    ref.watch(catalogRepositoryProvider),
+    onLoaded: () => ref.read(libraryRevisionProvider.notifier).state++,
+  );
+  ref.onDispose(loader.dispose);
+  return loader;
+});
+
+/// Call after a backup, an archive or a Zentro Code was written straight into
+/// the database, so that every screen shows the new data without a restart.
+Future<void> refreshAfterImport(WidgetRef ref) async {
+  final StateController<int> library = ref.read(libraryRevisionProvider.notifier);
+  final StateController<int> feed = ref.read(recommendationsRevisionProvider.notifier);
+  await ref.read(settingsControllerProvider.notifier).reload();
+  library.state++;
+  feed.state++;
+}
 
 final Provider<BackupService> backupServiceProvider = Provider<BackupService>(
   (Ref ref) => BackupService(ref.watch(databaseProvider)),
 );
 
-/// Resolves playable streams from the registered video sources. This is
-/// independent of the YouTube Data API used for metadata and search.
+/// Resolves playable streams from the registered video sources.
 final Provider<SourceManager> sourceManagerProvider = Provider<SourceManager>(
   (Ref ref) => SourceManager(),
 );
@@ -96,7 +120,14 @@ final Provider<PlaybackController> playbackControllerProvider = Provider<Playbac
 
 /// Whether the user liked [videoId] on this device.
 final isLikedProvider = FutureProvider.autoDispose.family<bool, String>((Ref ref, String id) {
+  ref.watch(libraryRevisionProvider);
   return ref.watch(libraryRepositoryProvider).isLiked(id);
+});
+
+/// Whether the user is subscribed to the channel on this device.
+final isSubscribedProvider = FutureProvider.autoDispose.family<bool, String>((Ref ref, String id) {
+  ref.watch(libraryRevisionProvider);
+  return ref.watch(libraryRepositoryProvider).isSubscribed(id);
 });
 
 /// Bumped whenever a recommendation signal changes (like, not-interested,

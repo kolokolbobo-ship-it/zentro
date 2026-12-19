@@ -36,7 +36,7 @@ VideoControllerConfiguration _videoControllerConfiguration() {
 /// a different video reuses them, which avoids leaking native decoders when the
 /// user moves between videos and into the mini player.
 class PlaybackController extends ChangeNotifier {
-  PlaybackController({required this._sourceManager, this._autoplay = true}) {
+  PlaybackController({required this._sourceManager, this.autoplay = true}) {
     _player = Player();
     _videoController = VideoController(
       _player,
@@ -52,9 +52,19 @@ class PlaybackController extends ChangeNotifier {
   };
 
   final SourceManager _sourceManager;
-  final bool _autoplay;
+
+  /// Whether a video starts by itself. Follows the setting while the app runs.
+  bool autoplay;
 
   late final Player _player;
+
+  /// What the viewer wants, whatever the engine is doing at the moment: a
+  /// stream that dies before its first frame must not turn into a pause, or
+  /// lose the place where the video should continue.
+  bool _wantsToPlay = false;
+  Duration _resumeAt = Duration.zero;
+
+  Duration get _resumePoint => _position > Duration.zero ? _position : _resumeAt;
   late final VideoController _videoController;
   final List<StreamSubscription<dynamic>> _subscriptions = <StreamSubscription<dynamic>>[];
 
@@ -87,7 +97,7 @@ class PlaybackController extends ChangeNotifier {
   String? _selectedAudioId;
   String? _selectedSubtitleId;
 
-  String? _errorMessage;
+  PlaybackError? _error;
   String? _errorDetail;
   DateTime _lastPositionNotify = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -121,12 +131,12 @@ class PlaybackController extends ChangeNotifier {
         fit: _fit,
         sourceId: _result?.sourceId,
         sourceLabel: _result?.sourceLabel,
-        errorMessage: _errorMessage,
+        error: _error,
         errorDetail: _errorDetail,
       );
 
   PlaybackStatus get _status {
-    if (_errorMessage != null) return PlaybackStatus.error;
+    if (_error != null) return PlaybackStatus.error;
     if (_loading || !_ready) return PlaybackStatus.loading;
     if (_completed) return PlaybackStatus.ended;
     if (_buffering) return PlaybackStatus.buffering;
@@ -148,6 +158,7 @@ class PlaybackController extends ChangeNotifier {
         if (value) {
           _completed = true;
           _playing = false;
+          _wantsToPlay = false;
           _position = _duration;
         }
         _notify();
@@ -203,16 +214,18 @@ class PlaybackController extends ChangeNotifier {
     if (_videoId == videoId &&
         _result != null &&
         !force &&
-        _errorMessage == null &&
+        _error == null &&
         _liveHint == live) {
       return;
     }
     final int generation = ++_generation;
     _beginDiagnostic();
+    _wantsToPlay = autoplay;
+    _resumeAt = startAt;
     _videoId = videoId;
     _liveHint = live;
     _result = null;
-    _errorMessage = null;
+    _error = null;
     _errorDetail = null;
     _recoveryAttempts = 0;
     _loading = true;
@@ -241,7 +254,7 @@ class PlaybackController extends ChangeNotifier {
       );
       if (_disposed || generation != _generation) return;
       _applyResult(result);
-      await _open(generation: generation, startAt: startAt, autoplay: _autoplay);
+      await _open(generation: generation, startAt: startAt);
     } catch (error) {
       if (_disposed || generation != _generation) return;
       _fail(error);
@@ -258,9 +271,11 @@ class PlaybackController extends ChangeNotifier {
   }) async {
     final int generation = ++_generation;
     _beginDiagnostic();
+    _wantsToPlay = autoplay;
+    _resumeAt = startAt;
     _videoId = videoId;
     _liveHint = false;
-    _errorMessage = null;
+    _error = null;
     _errorDetail = null;
     _recoveryAttempts = 0;
     _loading = true;
@@ -286,12 +301,12 @@ class PlaybackController extends ChangeNotifier {
       _applyResult(
         PlaybackSourceResult(
           sourceId: 'local',
-          sourceLabel: 'Downloaded',
+          sourceLabel: 'local',
           videoUrl: videoUri,
           qualities: <PlaybackQuality>[
             PlaybackQuality(
               id: 'local',
-              label: 'Downloaded',
+              label: '',
               height: 0,
               url: videoUri,
               hasAudio: audioPath == null,
@@ -302,14 +317,14 @@ class PlaybackController extends ChangeNotifier {
               : <PlaybackAudioTrack>[
                   PlaybackAudioTrack(
                     id: 'local-audio',
-                    label: 'Audio',
+                    label: '',
                     url: Uri.file(audioPath).toString(),
                     isDefault: true,
                   ),
                 ],
         ),
       );
-      await _open(generation: generation, startAt: startAt, autoplay: _autoplay);
+      await _open(generation: generation, startAt: startAt);
     } catch (error) {
       if (_disposed || generation != _generation) return;
       _fail(error);
@@ -333,7 +348,6 @@ class PlaybackController extends ChangeNotifier {
   Future<void> _open({
     required int generation,
     required Duration startAt,
-    required bool autoplay,
   }) async {
     final PlaybackSourceResult? result = _result;
     if (result == null) return;
@@ -341,7 +355,7 @@ class PlaybackController extends ChangeNotifier {
     _loading = true;
     _ready = false;
     _completed = false;
-    _errorMessage = null;
+    _error = null;
     _errorDetail = null;
     _notify();
 
@@ -349,15 +363,17 @@ class PlaybackController extends ChangeNotifier {
     final String url = quality?.url ?? result.videoUrl;
     _diag('media_open_started', sourceId: result.sourceId);
     try {
-      await _player.open(Media(url, httpHeaders: _headers), play: false);
+      // The start is part of the request: a seek sent before the stream has
+      // loaded is lost, and the video would begin from zero.
+      await _player.open(
+        Media(url, httpHeaders: _headers, start: startAt > Duration.zero ? startAt : null),
+        play: false,
+      );
       if (_disposed || generation != _generation) return;
 
       await _applyAudioTrack(quality, wait: true);
       await _applySubtitle();
-      if (startAt > Duration.zero) {
-        await _player.seek(startAt);
-        _position = startAt;
-      }
+      if (startAt > Duration.zero) _position = startAt;
       await _player.setRate(_rate);
       await _player.setVolume(_muted ? 0 : _volume);
       if (_disposed || generation != _generation) return;
@@ -365,7 +381,7 @@ class PlaybackController extends ChangeNotifier {
       _ready = true;
       _loading = false;
       _notify();
-      if (autoplay) await _player.play();
+      if (_wantsToPlay) await _player.play();
     } catch (error) {
       if (_disposed || generation != _generation) return;
       // Let the caller decide: load() shows the error, _recover() moves on
@@ -448,11 +464,10 @@ class PlaybackController extends ChangeNotifier {
     }
     if (next == null) return;
     final int generation = ++_generation;
-    final Duration position = _position;
-    final bool wasPlaying = _playing;
+    final Duration position = _resumePoint;
     _selectedQualityId = qualityId;
     try {
-      await _open(generation: generation, startAt: position, autoplay: wasPlaying);
+      await _open(generation: generation, startAt: position);
     } catch (error) {
       if (_disposed || generation != _generation) return;
       _onEngineError('$error');
@@ -496,6 +511,7 @@ class PlaybackController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    _wantsToPlay = _completed || !_playing;
     if (_completed) {
       await _player.seek(Duration.zero);
       _completed = false;
@@ -505,15 +521,22 @@ class PlaybackController extends ChangeNotifier {
     await _player.playOrPause();
   }
 
-  Future<void> play() => _player.play();
+  Future<void> play() {
+    _wantsToPlay = true;
+    return _player.play();
+  }
 
-  Future<void> pause() => _player.pause();
+  Future<void> pause() {
+    _wantsToPlay = false;
+    return _player.pause();
+  }
 
   Future<void> seek(Duration position) async {
     Duration next = position;
     if (next < Duration.zero) next = Duration.zero;
     if (_duration > Duration.zero && next > _duration) next = _duration;
     _position = next;
+    _resumeAt = next;
     _completed = false;
     _notify();
     await _player.seek(next);
@@ -559,7 +582,7 @@ class PlaybackController extends ChangeNotifier {
   Future<void> retry() async {
     final String? id = _videoId;
     if (id == null) return;
-    await load(id, live: _liveHint, force: true, startAt: _position);
+    await load(id, live: _liveHint, force: true, startAt: _resumePoint);
   }
 
   /// Stops playback and forgets the current video (mini player close).
@@ -569,7 +592,7 @@ class PlaybackController extends ChangeNotifier {
     _generation++;
     _videoId = null;
     _result = null;
-    _errorMessage = null;
+    _error = null;
     _errorDetail = null;
     _recoveryAttempts = 0;
     _loading = false;
@@ -599,18 +622,17 @@ class PlaybackController extends ChangeNotifier {
     // re-resolve through the next one, up to three recoveries per load.
     if (_result != null && _result!.sourceId != 'local' && _recoveryAttempts < 3) {
       _recoveryAttempts++;
-      final Duration position = _position;
-      final bool wasPlaying = _playing;
+      final Duration position = _resumePoint;
       _sourceManager.reportEngineFailure(_result!.sourceId);
       _loading = true;
       _ready = false;
-      _errorMessage = null;
+      _error = null;
       _errorDetail = null;
       _notify();
-      unawaited(_recover(current, position, wasPlaying));
+      unawaited(_recover(current, position));
       return;
     }
-    _errorMessage = _friendlyError(message);
+    _error = _classifyError(message);
     _errorDetail = message;
     _loading = false;
     _ready = false;
@@ -619,7 +641,7 @@ class PlaybackController extends ChangeNotifier {
     _notify();
   }
 
-  Future<void> _recover(String videoId, Duration position, bool wasPlaying) async {
+  Future<void> _recover(String videoId, Duration position) async {
     while (!_disposed) {
       final int generation = ++_generation;
       try {
@@ -631,7 +653,7 @@ class PlaybackController extends ChangeNotifier {
         );
         if (_disposed || generation != _generation) return;
         _applyResult(result);
-        await _open(generation: generation, startAt: position, autoplay: wasPlaying);
+        await _open(generation: generation, startAt: position);
         return;
       } catch (error) {
         if (_disposed || generation != _generation) return;
@@ -642,7 +664,7 @@ class PlaybackController extends ChangeNotifier {
           return;
         }
         _recoveryAttempts++;
-        _errorMessage = null;
+        _error = null;
         _errorDetail = null;
         _loading = true;
         _notify();
@@ -661,28 +683,24 @@ class PlaybackController extends ChangeNotifier {
     _diag('playback_failed', sourceId: _result?.sourceId, detail: 'kind=$kind');
     _diagnosticActive = false;
     if (error is PlaybackException) {
-      _errorMessage = error.message;
+      _error = error.allTimedOut ? PlaybackError.timeout : PlaybackError.noStream;
       _errorDetail = error.detail;
     } else if (error is PlaybackSourceException) {
-      _errorMessage = 'This source could not provide a stream.';
+      _error = PlaybackError.noStream;
       _errorDetail = error.message;
     } else {
-      _errorMessage = 'Playback could not start.';
+      _error = _classifyError(error.toString());
       _errorDetail = error.toString();
     }
     _notify();
   }
 
-  String _friendlyError(String message) {
+  PlaybackError _classifyError(String message) {
     final String value = message.toLowerCase();
-    if (value.contains('403') || value.contains('forbidden')) {
-      return 'The stream was rejected by the server. Try another source.';
-    }
-    if (value.contains('404')) return 'The stream is no longer available.';
-    if (value.contains('timed out') || value.contains('timeout')) {
-      return 'The stream timed out. Check the connection and try again.';
-    }
-    return 'Playback failed.';
+    if (value.contains('403') || value.contains('forbidden')) return PlaybackError.rejected;
+    if (value.contains('404')) return PlaybackError.noStream;
+    if (value.contains('timed out') || value.contains('timeout')) return PlaybackError.timeout;
+    return PlaybackError.failed;
   }
 
   /// Called by the video screen when watch-page metadata first arrives, so
@@ -757,7 +775,7 @@ class PlaybackSnapshot {
     this.selectedSubtitleId,
     this.sourceId,
     this.sourceLabel,
-    this.errorMessage,
+    this.error,
     this.errorDetail,
   });
 
@@ -779,7 +797,7 @@ class PlaybackSnapshot {
   final PlayerFit fit;
   final String? sourceId;
   final String? sourceLabel;
-  final String? errorMessage;
+  final PlaybackError? error;
   final String? errorDetail;
 
   bool get isPlaying => status == PlaybackStatus.playing;
@@ -811,12 +829,6 @@ class PlaybackSnapshot {
       if (subtitle.id == selectedSubtitleId) return subtitle;
     }
     return null;
-  }
-
-  String get qualityLabel {
-    final PlaybackQuality? quality = selectedQuality;
-    if (quality == null) return isLive ? 'Live' : 'Auto';
-    return quality.label;
   }
 
   String get speedLabel => rate == 1 ? '1x' : '${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}x';

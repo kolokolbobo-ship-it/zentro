@@ -7,8 +7,28 @@ not verified on that platform — it is not a claim that the flow works.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Static analysis | `flutter analyze` | 0 errors (2026-12-15) |
-| Unit and widget tests | `flutter test` | 37 tests pass (2026-12-15) |
+| Static analysis | `flutter analyze` | 0 errors, 0 warnings (2026-12-20) |
+| Unit and widget tests | `flutter test` | 141 tests pass (2026-12-20) |
+| Every screen in 13 languages: phone 360×740, phone with 1.4× text, window 1000×700; fails on any overflow, exception, or English text left in Russian, Ukrainian, Hindi, Japanese or Korean | `flutter test test/screens_*_test.dart` | Pass (2026-12-20) |
+| The real Windows app: home, search, playback, pause, seek, mini player, import of 20,000 synthetic records, Zentro Code | `flutter test integration_test/app_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-20) |
+| The same run on Android (emulator `zentro_api35`, debug build) | `flutter test integration_test/app_test.dart -d <device> --dart-define=ZENTRO_DATA_DIR=/data/user/0/app.zentro/files/check` | Pass (2026-12-20) |
+| Player: dead stream at the start, resume position, autoplay off | `flutter test integration_test/recovery_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-20) |
+
+Set `ZENTRO_SHOTS=<folder>` to keep a picture of every screen. Without
+Developer Mode, Windows builds need the plugin links in
+`windows/flutter/ephemeral/.plugin_symlinks` to exist as junctions.
+
+## Import and transfer (2026-12-20, synthetic data only)
+
+| Check | Status |
+| --- | --- |
+| Takeout ZIP: JSON and HTML history, CSV, translated names, encodings, damaged and foreign files | Pass in unit tests |
+| Takeout import through the screen: error, preview, result, home feed, interests | Pass in widget tests and in the Windows app |
+| A real Google Takeout archive | Not tested |
+| Zentro Code between two separate databases: wrong password, contents, replace warning, merge | Pass in widget tests |
+| Zentro Code: changed byte, random damage, newer version, cancel and failure leave the profile as it was | Pass in unit tests |
+| Zentro Code between a Windows PC and an Android phone | Not tested |
+| System file dialogs of the import and Zentro Code screens | Not tested (the checks answer them in code) |
 
 ## Playback stack
 

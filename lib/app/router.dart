@@ -5,11 +5,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../features/channel/channel_screen.dart';
 import '../features/home/home_screen.dart';
+import '../core/l10n/app_strings.dart';
 import '../features/library/library_screen.dart';
+import '../features/library/local_playlist_screen.dart';
 import '../features/library/playlist_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/interests_screen.dart';
+import '../features/transfer/takeout_import_screen.dart';
+import '../features/transfer/zentro_code_screen.dart';
 import '../features/video/video_screen.dart';
 import 'shell.dart';
 
@@ -62,17 +66,39 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
       GoRoute(
         path: '/watch/:id',
         builder: (BuildContext context, GoRouterState state) =>
-            VideoScreen(videoId: state.pathParameters['id'] ?? ''),
+            VideoScreen(
+              key: ValueKey<String>('watch-${state.pathParameters['id']}'),
+              videoId: state.pathParameters['id'] ?? '',
+            ),
       ),
       GoRoute(
         path: '/channel/:id',
         builder: (BuildContext context, GoRouterState state) =>
-            ChannelScreen(channelId: state.pathParameters['id'] ?? ''),
+            ChannelScreen(
+              key: ValueKey<String>('channel-${state.pathParameters['id']}'),
+              channelId: state.pathParameters['id'] ?? '',
+            ),
       ),
       GoRoute(
         path: '/playlist/:id',
         builder: (BuildContext context, GoRouterState state) =>
-            RemotePlaylistScreen(playlistId: state.pathParameters['id'] ?? ''),
+            RemotePlaylistScreen(
+              key: ValueKey<String>('playlist-${state.pathParameters['id']}'),
+              playlistId: state.pathParameters['id'] ?? '',
+            ),
+      ),
+      GoRoute(
+        path: '/my-playlist/:id',
+        builder: (BuildContext context, GoRouterState state) =>
+            LocalPlaylistScreen(playlistId: state.pathParameters['id'] ?? ''),
+      ),
+      GoRoute(
+        path: '/import-youtube',
+        builder: (BuildContext context, GoRouterState state) => const TakeoutImportScreen(),
+      ),
+      GoRoute(
+        path: '/zentro-code',
+        builder: (BuildContext context, GoRouterState state) => const ZentroCodeScreen(),
       ),
       GoRoute(
         path: '/interests',
@@ -142,7 +168,7 @@ class _RouteError extends StatelessWidget {
               children: <Widget>[
                 const Icon(Icons.explore_off_outlined, size: 36),
                 const SizedBox(height: 12),
-                Text('This page does not exist', style: Theme.of(context).textTheme.titleMedium),
+                Text(context.strings.pageNotFound, style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 6),
                 Text(
                   state.uri.toString(),
@@ -152,7 +178,7 @@ class _RouteError extends StatelessWidget {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: () => context.go('/home'),
-                  child: const Text('Go home'),
+                  child: Text(context.strings.goHome),
                 ),
               ],
             ),

@@ -4,8 +4,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
+import '../local/app_folder.dart';
 import '../local/daos/download_dao.dart';
 import '../youtube/models.dart';
 import '../../playback/playback_models.dart';
@@ -69,7 +69,7 @@ class DownloadManager extends ChangeNotifier {
   int get totalBytes => _records.fold<int>(0, (int sum, DownloadRecord r) => sum + r.sizeBytes);
 
   Future<Directory> _rootDir() async {
-    final Directory support = await getApplicationSupportDirectory();
+    final Directory support = await appDataFolder();
     final Directory dir = Directory(p.join(support.path, 'Zentro', 'downloads'));
     if (!await dir.exists()) await dir.create(recursive: true);
     return dir;

@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -6,9 +6,10 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
-import '../../core/constants.dart';
-import '../../core/formatters.dart';
-import '../../design/tokens.dart';
+import '../core/constants.dart';
+import '../core/formatters.dart';
+import '../core/l10n/app_strings.dart';
+import '../design/tokens.dart';
 import '../features/video/zetti_loading_overlay.dart';
 import '../playback/playback_models.dart';
 import '../playback/player_controller.dart';
@@ -16,7 +17,7 @@ import '../playback/player_controller.dart';
 /// Zentro's player surface. It renders the MediaKit video texture and a fully
 /// custom control layer built from Zentro's tokens; no media_kit controls or
 /// embedded web players are used. In picture-in-picture (`pip`) only the
-/// video texture is shown â€” all controls and gestures are disabled.
+/// video texture is shown: all controls and gestures are disabled.
 class PlayerView extends StatefulWidget {
   const PlayerView({
     super.key,
@@ -147,10 +148,10 @@ class _PlayerViewState extends State<PlayerView> {
     if (snapshot.isLive) return;
     if (dx < width * 0.36) {
       unawaited(widget.controller.seekBy(const Duration(seconds: -10)));
-      _feedback('âˆ’10 s', Icons.replay_10_rounded);
+      _feedback(context.strings.seconds('−10'), Icons.replay_10_rounded);
     } else if (dx > width * 0.64) {
       unawaited(widget.controller.seekBy(const Duration(seconds: 10)));
-      _feedback('+10 s', Icons.forward_10_rounded);
+      _feedback(context.strings.seconds('+10'), Icons.forward_10_rounded);
     } else {
       widget.onToggleFullscreen();
     }
@@ -200,13 +201,13 @@ class _PlayerViewState extends State<PlayerView> {
       _brightness = next;
       _brightnessTouched = true;
       unawaited(ScreenBrightness().setApplicationScreenBrightness(next).catchError((Object _) {}));
-      _feedback('Brightness ${(next * 100).round()}%', next < 0.5 ? Icons.brightness_5_rounded : Icons.brightness_6_rounded);
+      _feedback(context.strings.brightness('${(next * 100).round()}%'), next < 0.5 ? Icons.brightness_5_rounded : Icons.brightness_6_rounded);
       return;
     }
     final double next = (_dragStartVolume + delta * 100).clamp(0, 100).toDouble();
     _dragStartVolume = next;
     unawaited(widget.controller.setVolume(next));
-    _feedback('Volume ${next.round()}%', _volumeIcon(next, false));
+    _feedback(context.strings.volume('${next.round()}%'), _volumeIcon(next, false));
   }
 
   void _onVerticalDragEnd(DragEndDetails details) {
@@ -228,7 +229,7 @@ class _PlayerViewState extends State<PlayerView> {
     final PlaybackSnapshot snapshot = widget.controller.snapshot;
     final double next = (snapshot.volume - event.scrollDelta.dy.sign * 5).clamp(0, 100).toDouble();
     unawaited(widget.controller.setVolume(next));
-    _feedback('Volume ${next.round()}%', _volumeIcon(next, false));
+    _feedback(context.strings.volume('${next.round()}%'), _volumeIcon(next, false));
   }
 
   IconData _volumeIcon(double volume, bool muted) {
@@ -299,11 +300,9 @@ class _PlayerViewState extends State<PlayerView> {
               ),
               Positioned.fill(
                 child: MouseRegion(
-                  onHover: (PointerHoverEvent _) {
-                    if (!_controlsVisible) {
-                      _showControls();
-                    }
-                  },
+                  // Every move restarts the timer, so the controls stay while
+                  // the pointer is in use.
+                  onHover: (PointerHoverEvent _) => _showControls(),
                   child: Listener(
                     onPointerSignal: (PointerSignalEvent event) {
                       if (event is PointerScrollEvent) _onScroll(event);
@@ -345,7 +344,6 @@ class _PlayerViewState extends State<PlayerView> {
     if (snapshot.hasError) {
       return _PlayerError(
         snapshot: snapshot,
-        compact: false,
         onRetry: widget.onRetry,
       );
     }
@@ -372,7 +370,7 @@ class _PlayerViewState extends State<PlayerView> {
             child: _RoundButton(
               icon: Icons.replay_rounded,
               size: 66,
-              tooltip: 'Replay',
+              tooltip: context.strings.replay,
               onTap: () => unawaited(widget.controller.togglePlay()),
             ),
           )
@@ -381,15 +379,9 @@ class _PlayerViewState extends State<PlayerView> {
             child: _RoundButton(
               icon: Icons.play_arrow_rounded,
               size: 66,
-              tooltip: 'Play (Space)',
+              tooltip: '${context.strings.play} (${context.strings.keySpace})',
               onTap: () => unawaited(widget.controller.play()),
             ),
-          ),
-        if (snapshot.isLive)
-          Positioned(
-            top: widget.fullscreen ? 92 : 12,
-            right: ZSpace.md,
-            child: const _LiveBadge(),
           ),
         AnimatedOpacity(
           opacity: _controlsVisible ? 1 : 0,
@@ -489,13 +481,13 @@ class _TopBar extends StatelessWidget {
           children: <Widget>[
             _GlassIconButton(
               icon: Icons.arrow_back_rounded,
-              tooltip: 'Exit fullscreen (Esc)',
+              tooltip: '${context.strings.exitFullscreen} (Esc)',
               onTap: onExit,
             ),
             const SizedBox(width: ZSpace.sm),
             Expanded(
               child: Text(
-                title.isEmpty ? 'Now playing' : title,
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -548,11 +540,10 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final AppStrings strings = context.strings;
     final bool hasSubtitles = snapshot.subtitles.isNotEmpty;
     final String time = formatClock(Duration(milliseconds: (seconds * 1000).round()));
-    final String total = snapshot.isLive
-        ? 'LIVE'
-        : formatClock(Duration(milliseconds: (max * 1000).round()));
+    final String total = formatClock(Duration(milliseconds: (max * 1000).round()));
 
     return Container(
       padding: EdgeInsets.fromLTRB(
@@ -621,20 +612,20 @@ class _BottomBar extends StatelessWidget {
             children: <Widget>[
               _FlatIconButton(
                 icon: snapshot.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                tooltip: snapshot.isPlaying ? 'Pause (Space)' : 'Play (Space)',
+                tooltip: '${snapshot.isPlaying ? strings.pause : strings.play} (${strings.keySpace})',
                 onTap: () => unawaited(controller.togglePlay()),
                 large: true,
               ),
               if (!compact)
                 _FlatIconButton(
                   icon: Icons.replay_10_rounded,
-                  tooltip: 'Back 10 seconds (â†)',
+                  tooltip: '${strings.back10} (←)',
                   onTap: () => onSeekRelative(-10),
                 ),
               if (!compact)
                 _FlatIconButton(
                   icon: Icons.forward_10_rounded,
-                  tooltip: 'Forward 10 seconds (â†’)',
+                  tooltip: '${strings.forward10} (→)',
                   onTap: () => onSeekRelative(10),
                 ),
               if (!compact)
@@ -645,16 +636,11 @@ class _BottomBar extends StatelessWidget {
                   onToggleMute: () => unawaited(controller.setMuted(!snapshot.muted)),
                 ),
               const SizedBox(width: ZSpace.xs),
-              if (compact)
-                Text(
-                  '$time / $total',
-                  style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
-                ),
               const Spacer(),
               if (hasSubtitles)
                 _FlatIconButton(
                   icon: Icons.closed_caption_rounded,
-                  tooltip: 'Subtitles',
+                  tooltip: strings.subtitles,
                   active: snapshot.selectedSubtitleId != null,
                   onTap: onOpenSettings,
                 ),
@@ -668,7 +654,7 @@ class _BottomBar extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(
-                    snapshot.qualityLabel,
+                    playbackQualityLabel(strings, snapshot),
                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                   ),
                 ),
@@ -688,12 +674,12 @@ class _BottomBar extends StatelessWidget {
                 ),
               _FlatIconButton(
                 icon: Icons.tune_rounded,
-                tooltip: 'Player settings',
+                tooltip: strings.playerSettings,
                 onTap: onOpenSettings,
               ),
               _FlatIconButton(
                 icon: fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                tooltip: fullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)',
+                tooltip: '${fullscreen ? strings.exitFullscreen : strings.fullscreen} (F)',
                 onTap: onToggleFullscreen,
               ),
             ],
@@ -726,7 +712,7 @@ class _VolumeControl extends StatelessWidget {
           icon: muted || volume <= 0
               ? Icons.volume_off_rounded
               : (volume < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded),
-          tooltip: muted ? 'Unmute (M)' : 'Mute (M)',
+          tooltip: '${muted ? context.strings.unmute : context.strings.mute} (M)',
           onTap: onToggleMute,
         ),
         SizedBox(
@@ -761,6 +747,7 @@ class _PlayerSettingsSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
     return SafeArea(
       top: false,
       child: Center(
@@ -788,12 +775,13 @@ class _PlayerSettingsSheet extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.md, ZSpace.sm, ZSpace.xs),
                       child: Row(
                         children: <Widget>[
-                          Text('Player settings', style: Theme.of(context).textTheme.titleMedium),
-                          const Spacer(),
+                          Expanded(
+                            child: Text(strings.playerSettings, style: Theme.of(context).textTheme.titleMedium),
+                          ),
                           IconButton(
                             onPressed: () => Navigator.of(context).pop(),
                             icon: const Icon(Icons.close_rounded, size: 20),
-                            tooltip: 'Close',
+                            tooltip: strings.close,
                           ),
                         ],
                       ),
@@ -805,100 +793,81 @@ class _PlayerSettingsSheet extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             if (snapshot.qualities.isNotEmpty) ...<Widget>[
-                              _SectionTitle('Quality'),
+                              _SectionTitle(strings.quality),
                               for (final PlaybackQuality quality in snapshot.qualities)
                                 _OptionTile(
                                   selected: snapshot.selectedQualityId == quality.id,
-                                  title: quality.label,
+                                  title: quality.label.isEmpty ? strings.downloaded : quality.label,
                                   subtitle: quality.detailLabel.isEmpty ? null : quality.detailLabel,
                                   onTap: () => unawaited(controller.selectQuality(quality.id)),
                                 ),
                               const SizedBox(height: ZSpace.md),
                             ],
                             if (snapshot.audioTracks.isNotEmpty) ...<Widget>[
-                              _SectionTitle('Audio'),
+                              _SectionTitle(strings.audio),
                               _OptionTile(
                                 selected: snapshot.selectedAudioId == null,
-                                title: 'Automatic',
-                                subtitle: 'Uses the best track from this source',
+                                title: strings.audioAuto,
+                                subtitle: strings.audioAutoHint,
                                 onTap: () => unawaited(controller.selectAudio(null)),
                               ),
                               for (final PlaybackAudioTrack track in snapshot.audioTracks)
                                 _OptionTile(
                                   selected: snapshot.selectedAudioId == track.id,
-                                  title: track.label,
-                                  subtitle: track.detailLabel.isEmpty ? null : track.detailLabel,
+                                  title: _audioTitle(strings, track),
+                                  subtitle: _audioDetail(strings, track),
                                   onTap: () => unawaited(controller.selectAudio(track.id)),
                                 ),
                               _OptionTile(
                                 selected: snapshot.selectedAudioId == 'off',
-                                title: 'Audio off',
+                                title: strings.audioOff,
                                 onTap: () => unawaited(controller.selectAudio('off')),
                               ),
                               const SizedBox(height: ZSpace.md),
                             ],
                             if (snapshot.subtitles.isNotEmpty) ...<Widget>[
-                              _SectionTitle('Subtitles'),
+                              _SectionTitle(strings.subtitles),
                               _OptionTile(
                                 selected: snapshot.selectedSubtitleId == null,
-                                title: 'Off',
+                                title: strings.off,
                                 onTap: () => unawaited(controller.selectSubtitle(null)),
                               ),
                               for (final PlaybackSubtitle subtitle in snapshot.subtitles)
                                 _OptionTile(
                                   selected: snapshot.selectedSubtitleId == subtitle.id,
-                                  title: subtitle.label,
-                                  subtitle: subtitle.isAutoGenerated ? 'Auto-generated' : null,
+                                  title: subtitle.label.isEmpty ? strings.subtitles : subtitle.label,
+                                  subtitle: subtitle.isAutoGenerated ? strings.autoGenerated : null,
                                   onTap: () => unawaited(controller.selectSubtitle(subtitle.id)),
                                 ),
                               const SizedBox(height: ZSpace.md),
                             ],
-                            _SectionTitle('Playback speed'),
+                            _SectionTitle(strings.playbackSpeed),
                             Wrap(
                               spacing: ZSpace.xs,
                               runSpacing: ZSpace.xs,
                               children: <Widget>[
                                 for (final double rate in <double>[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
                                   _ChoiceChip(
-                                    label: rate == 1 ? 'Normal' : '${rate}x',
+                                    label: rate == 1 ? strings.speedNormal : '${rate}x',
                                     selected: (snapshot.rate - rate).abs() < 0.01,
                                     onTap: () => unawaited(controller.setRate(rate)),
                                   ),
                               ],
                             ),
                             const SizedBox(height: ZSpace.md),
-                            _SectionTitle('Video fit'),
+                            _SectionTitle(strings.videoFit),
                             Wrap(
                               spacing: ZSpace.xs,
                               runSpacing: ZSpace.xs,
                               children: <Widget>[
                                 for (final PlayerFit fit in PlayerFit.values)
                                   _ChoiceChip(
-                                    label: switch (fit) {
-                                      PlayerFit.contain => 'Contain',
-                                      PlayerFit.cover => 'Cover',
-                                      PlayerFit.fill => 'Fill',
-                                    },
+                                    label: strings.fitOptions[fit.index],
                                     selected: snapshot.fit == fit,
                                     onTap: () => controller.setFit(fit),
                                   ),
                               ],
                             ),
-                            if ((snapshot.sourceLabel ?? '').isNotEmpty) ...<Widget>[
-                              const SizedBox(height: ZSpace.lg),
-                              Row(
-                                children: <Widget>[
-                                  Icon(Icons.hub_outlined, size: 15, color: c.textMuted),
-                                  const SizedBox(width: ZSpace.xs),
-                                  Expanded(
-                                    child: Text(
-                                      'Zentro streams directly and does not bypass DRM, paid content, or ads.',
-                                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
                           ],
                         ),
                       ),
@@ -1030,64 +999,35 @@ class _ChoiceChip extends StatelessWidget {
 class _PlayerError extends StatelessWidget {
   const _PlayerError({
     required this.snapshot,
-    required this.compact,
     required this.onRetry,
   });
 
   final PlaybackSnapshot snapshot;
-  final bool compact;
   final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
-    final String message = snapshot.errorMessage ?? 'Playback failed.';
     final Widget content = Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Icon(Icons.play_disabled_rounded, color: c.danger, size: compact ? 30 : 38),
-        SizedBox(height: compact ? ZSpace.sm : ZSpace.md),
+        Icon(Icons.play_disabled_rounded, color: c.danger, size: 38),
+        const SizedBox(height: ZSpace.md),
         Text(
-          message,
+          playbackErrorText(context.strings, snapshot.error),
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             color: Colors.white,
-            fontSize: compact ? 14 : 16,
+            fontSize: 16,
             fontWeight: FontWeight.w700,
           ),
         ),
-        if ((snapshot.errorDetail ?? '').isNotEmpty) ...<Widget>[
-          const SizedBox(height: ZSpace.xs),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 110),
-            child: SingleChildScrollView(
-              child: Text(
-                snapshot.errorDetail!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white60, fontSize: 11, height: 1.45),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: ZSpace.sm),
-        Text(
-          'Zentro resolves streams directly from the selected source and does not bypass DRM, paid content, or advertising.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white38, fontSize: 10.5, height: 1.4),
-        ),
-        SizedBox(height: compact ? ZSpace.sm : ZSpace.md),
+        const SizedBox(height: ZSpace.md),
         FilledButton.icon(
           onPressed: onRetry,
           icon: const Icon(Icons.refresh_rounded, size: 16),
-          label: const Text('Try again'),
+          label: Text(context.strings.retry),
         ),
-        if ((snapshot.sourceLabel ?? '').isNotEmpty) ...<Widget>[
-          const SizedBox(height: ZSpace.xs),
-          Text(
-            'Last source: ${snapshot.sourceLabel}',
-            style: const TextStyle(color: Colors.white24, fontSize: 10),
-          ),
-        ],
       ],
     );
 
@@ -1095,18 +1035,10 @@ class _PlayerError extends StatelessWidget {
       color: Colors.black,
       child: Center(
         child: SingleChildScrollView(
-          padding: EdgeInsets.all(compact ? ZSpace.md : ZSpace.lg),
+          padding: const EdgeInsets.all(ZSpace.lg),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
-            child: Container(
-              padding: EdgeInsets.all(compact ? ZSpace.md : ZSpace.lg),
-              decoration: BoxDecoration(
-                color: c.surfaceRaised.withValues(alpha: 0.94),
-                borderRadius: BorderRadius.circular(ZRadius.lg),
-                border: Border.all(color: c.border),
-              ),
-              child: content,
-            ),
+            child: content,
           ),
         ),
       ),
@@ -1125,14 +1057,14 @@ class _LiveBadge extends StatelessWidget {
         color: const Color(0xCCFF4D6D),
         borderRadius: BorderRadius.circular(ZRadius.pill),
       ),
-      child: const Row(
+      child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          Icon(Icons.circle, size: 6, color: Colors.white),
-          SizedBox(width: 4),
+          const Icon(Icons.circle, size: 6, color: Colors.white),
+          const SizedBox(width: 4),
           Text(
-            'LIVE',
-            style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
+            context.strings.live,
+            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800, letterSpacing: 1),
           ),
         ],
       ),
@@ -1263,4 +1195,33 @@ class _FeedbackChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "1080p", or the wording for a source without separate qualities.
+String playbackQualityLabel(AppStrings strings, PlaybackSnapshot snapshot) {
+  final PlaybackQuality? quality = snapshot.selectedQuality;
+  if (quality == null) return strings.qualityAuto;
+  return quality.label.isEmpty ? strings.downloaded : quality.label;
+}
+
+String playbackErrorText(AppStrings strings, PlaybackError? error) {
+  return switch (error) {
+    PlaybackError.noStream => strings.playbackNoStream,
+    PlaybackError.rejected => strings.playbackRejected,
+    PlaybackError.timeout => strings.playbackTimeout,
+    PlaybackError.failed || null => strings.playbackFailed,
+  };
+}
+
+String _audioTitle(AppStrings strings, PlaybackAudioTrack track) {
+  if (track.label.isNotEmpty) return track.label;
+  return track.isOriginal ? strings.audioOriginal : strings.audioDefault;
+}
+
+String? _audioDetail(AppStrings strings, PlaybackAudioTrack track) {
+  final List<String> parts = <String>[
+    if (track.bitrate != null) '${(track.bitrate! / 1000).round()} kbps',
+    if (track.isDescriptive) strings.audioDescriptive,
+  ];
+  return parts.isEmpty ? null : parts.join(' · ');
 }

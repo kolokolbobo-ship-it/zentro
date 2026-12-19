@@ -118,7 +118,6 @@ class PlaybackAudioHandler extends BaseAudioHandler {
         bufferedPosition: snapshot.buffered,
         speed: snapshot.rate,
         errorCode: snapshot.hasError ? 1 : null,
-        errorMessage: snapshot.errorMessage,
       ),
     );
   }

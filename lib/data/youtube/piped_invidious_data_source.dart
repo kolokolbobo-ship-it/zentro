@@ -7,21 +7,21 @@ import '../../core/failures.dart';
 import '../youtube/data_source.dart';
 import '../youtube/models.dart';
 
-/// Metadata/search source replacing the YouTube Data API v3 â€” no API key, no
+/// Metadata/search source replacing the YouTube Data API v3: no API key, no
 /// quota. This mirrors the approach used by GasTube:
 ///
-/// 1. **Piped** (`api.piped.private.coffee`) â€” trending + search (all kinds).
-/// 2. **Invidious** (`yt.chocolatemoo53.com`, then `inv.nadeko.net`) â€”
+/// 1. **Piped** (`api.piped.private.coffee`): trending + search (all kinds).
+/// 2. **Invidious** (`yt.chocolatemoo53.com`, then `inv.nadeko.net`) -
 ///    trending (incl. `type=gaming`), search, and full video details
 ///    (the `/videos/<id>` payload also carries the genre used as our
 ///    category signal for recommendations).
-/// 3. **Innertube browse** (youtubei/web context, no key) â€” channel pages
+/// 3. **Innertube browse** (youtubei/web context, no key): channel pages
 ///    and playlists, whose Piped/Invidious endpoints are currently dead on
 ///    every reachable instance. This is the same technique NewPipe uses.
 ///
 /// Instances are community-run and come and go; every call tries instances
 /// in order with short timeouts and fails with a typed [AppFailure] only
-/// when all of them fail. Nothing here counts quota â€” there is none.
+/// when all of them fail. Nothing here counts quota: there is none.
 class PipedInvidiousDataSource implements YouTubeDataSource {
   PipedInvidiousDataSource() {
     _piped = Dio(
@@ -368,7 +368,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
   @override
   Future<Video> video(String id, {RequestCanceller? canceller}) async {
     // Invidious video payload carries genre (our category signal), likes,
-    // views, keywords â€” everything the watch page/profile needs.
+    // views, keywords: everything the watch page/profile needs.
     for (final String base in _invidiousBases) {
       try {
         final Response<dynamic> response = await _invidious.get<dynamic>(
@@ -416,7 +416,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
   }
 
   // ---------------------------------------------------------------------------
-  // Channels (innertube browse â€” Piped/Invidious channel endpoints are dead)
+  // Channels (innertube browse: Piped/Invidious channel endpoints are dead)
   // ---------------------------------------------------------------------------
 
   @override

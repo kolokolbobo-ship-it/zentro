@@ -1,9 +1,8 @@
+import 'l10n/app_strings.dart';
+
 enum FailureKind {
   network,
   timeout,
-  missingApiKey,
-  invalidApiKey,
-  quotaExceeded,
   apiError,
   notFound,
   playbackUnavailable,
@@ -13,12 +12,13 @@ enum FailureKind {
   unknown,
 }
 
-/// A typed, user-presentable failure. Raw API messages stay in [detail] and
-/// must never be shown as the primary message.
+/// A typed failure. [message] is an English note for logs and tests; what the
+/// user reads comes from [failureText] in the interface language.
 class AppFailure implements Exception {
   const AppFailure(
     this.kind,
     this.message, {
+    this.messageKey,
     this.detail,
     this.statusCode,
     this.retryable = false,
@@ -26,25 +26,29 @@ class AppFailure implements Exception {
 
   final FailureKind kind;
   final String message;
+
+  /// A key of [AppStrings] for failures with a wording of their own.
+  final String? messageKey;
   final String? detail;
   final int? statusCode;
   final bool retryable;
-
-  bool get needsApiKey =>
-      kind == FailureKind.missingApiKey || kind == FailureKind.invalidApiKey;
 
   @override
   String toString() => 'AppFailure($kind, $message${detail == null ? '' : ', $detail'})';
 }
 
-AppFailure failureFromDio(Object error) {
-  // Kept in the data layer to avoid importing dio into every feature.
-  return AppFailure(FailureKind.unknown, 'Something went wrong.', detail: '$error');
-}
-
-/// The user-facing message for any thrown object. Raw details are never shown
-/// as the primary message.
-String userFailureMessage(Object error) {
-  if (error is AppFailure) return error.message;
-  return 'Something went wrong. Please try again.';
+/// The user-facing message for any thrown object, in the interface language.
+String failureText(AppStrings strings, Object error) {
+  if (error is! AppFailure) return strings.errorGeneric;
+  final String? own = error.messageKey == null ? null : strings.values[error.messageKey];
+  if (own != null) return own;
+  return switch (error.kind) {
+    FailureKind.network => strings.errorNetwork,
+    FailureKind.timeout => strings.errorTimeout,
+    FailureKind.apiError => strings.errorCatalog,
+    FailureKind.notFound => strings.errorNotFound,
+    FailureKind.storage => strings.errorStorage,
+    FailureKind.playbackUnavailable => strings.playbackFailed,
+    FailureKind.validation || FailureKind.cancelled || FailureKind.unknown => strings.errorGeneric,
+  };
 }

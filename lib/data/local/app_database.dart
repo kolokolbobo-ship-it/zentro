@@ -1,12 +1,13 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'app_folder.dart';
 import 'daos/cache_dao.dart';
 import 'daos/channel_dao.dart';
 import 'daos/download_dao.dart';
+import 'daos/interest_dao.dart';
 import 'daos/library_dao.dart';
 import 'daos/settings_dao.dart';
 import 'daos/video_dao.dart';
@@ -26,8 +27,9 @@ class AppDatabase {
   late final CacheDao cache = CacheDao(db);
   late final SettingsDao settings = SettingsDao(db);
   late final DownloadDao downloads = DownloadDao(db);
+  late final InterestDao interests = InterestDao(db);
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String fileName = 'zentro.db';
 
   static bool _ffiInitialized = false;
@@ -61,7 +63,7 @@ class AppDatabase {
   }
 
   static Future<String> _defaultPath() async {
-    final Directory support = await getApplicationSupportDirectory();
+    final Directory support = await appDataFolder();
     final Directory dir = Directory(p.join(support.path, 'Zentro'));
     if (!await dir.exists()) await dir.create(recursive: true);
     return p.join(dir.path, fileName);
@@ -187,6 +189,7 @@ class AppDatabase {
     for (final String sql in _v2TableSql) {
       batch.execute(sql);
     }
+    batch.execute(_interestSeedsSql);
 
     final int now = DateTime.now().millisecondsSinceEpoch;
     batch.insert('playlists', <String, Object?>{
@@ -251,6 +254,22 @@ class AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_downloads_video ON downloads(video_id)',
   ];
 
+  /// Added in schema v3: interests that did not come from watching inside
+  /// Zentro on this device (a YouTube import or a Zentro Code). They are a
+  /// starting point for recommendations and fade as local activity grows.
+  static const String _interestSeedsSql = '''
+      CREATE TABLE IF NOT EXISTS interest_seeds (
+        source TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        key TEXT NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        weight REAL NOT NULL,
+        signals INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (source, kind, key)
+      )
+    ''';
+
   static Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Migrations are additive and ordered. New versions must add a block here
     // instead of editing the initial schema.
@@ -263,6 +282,8 @@ class AppDatabase {
           for (final String sql in _v2TableSql) {
             await db.execute(sql);
           }
+        case 3:
+          await db.execute(_interestSeedsSql);
         case 1:
           break;
         default:

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/failures.dart';
 import '../core/formatters.dart';
+import '../core/l10n/app_strings.dart';
 import '../data/youtube/models.dart';
 import 'tokens.dart';
 
@@ -25,12 +26,10 @@ class ZNetworkImage extends StatelessWidget {
     final Widget placeholder = ColoredBox(color: c.surfaceAlt);
     final Widget errorBox = ColoredBox(
       color: c.surfaceAlt,
-      child: Center(
-        child: Icon(Icons.image_not_supported_outlined, size: 22, color: c.textMuted),
-      ),
+      child: Center(child: Icon(Icons.image_outlined, size: 22, color: c.textMuted)),
     );
     final Widget image = url.trim().isEmpty
-        ? placeholder
+        ? errorBox
         : CachedNetworkImage(
             imageUrl: url,
             fit: fit,
@@ -42,6 +41,45 @@ class ZNetworkImage extends StatelessWidget {
           );
     if (borderRadius == null) return image;
     return ClipRRect(borderRadius: borderRadius!, child: image);
+  }
+}
+
+/// A round channel picture. Without a picture it shows the first letter of the
+/// name, so imported channels do not look broken.
+class ZAvatar extends StatelessWidget {
+  const ZAvatar({super.key, required this.url, required this.name, required this.size});
+
+  final String url;
+  final String name;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZScheme c = ZScheme.of(context);
+    final String clean = name.trim();
+    return ClipOval(
+      child: SizedBox.square(
+        dimension: size,
+        child: url.trim().isNotEmpty
+            ? ZNetworkImage(url: url)
+            : ColoredBox(
+                color: c.surfaceAlt,
+                child: Center(
+                  child: clean.isEmpty
+                      ? Icon(Icons.person_outline_rounded, size: size * 0.5, color: c.textMuted)
+                      : Text(
+                          clean.characters.first.toUpperCase(),
+                          textScaler: TextScaler.noScaling,
+                          style: TextStyle(
+                            fontSize: size * 0.42,
+                            fontWeight: FontWeight.w700,
+                            color: c.textSecondary,
+                          ),
+                        ),
+                ),
+              ),
+      ),
+    );
   }
 }
 
@@ -119,11 +157,12 @@ class _ZVideoCardState extends State<ZVideoCard> {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
     final Video video = widget.video;
     final String meta = <String>[
       if (video.channelTitle.isNotEmpty) video.channelTitle,
-      if (video.viewCount != null) viewLabel(video.viewCount),
-      if (video.publishedAt != null) relativeTime(video.publishedAt),
+      if (video.viewCount != null) viewLabel(strings, video.viewCount),
+      if (video.publishedAt != null) relativeTime(strings, video.publishedAt),
     ].join('  ·  ');
 
     return MouseRegion(
@@ -145,20 +184,6 @@ class _ZVideoCardState extends State<ZVideoCard> {
                   fit: StackFit.expand,
                   children: <Widget>[
                     ZNetworkImage(url: video.thumbnailUrl),
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: <Color>[
-                              Colors.transparent,
-                              Colors.black.withValues(alpha: _hovering ? 0.34 : 0.16),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
                     if (_hovering)
                       Center(
                         child: Container(
@@ -176,7 +201,7 @@ class _ZVideoCardState extends State<ZVideoCard> {
                         left: 8,
                         top: 8,
                         child: _Badge(
-                          text: 'LIVE',
+                          text: strings.live,
                           background: c.danger,
                           foreground: Colors.white,
                         ),
@@ -201,14 +226,14 @@ class _ZVideoCardState extends State<ZVideoCard> {
                             color: const Color(0xCC000000),
                             borderRadius: BorderRadius.circular(5),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: <Widget>[
-                              Icon(Icons.download_done_rounded, size: 11, color: Colors.white),
-                              SizedBox(width: 3),
+                              const Icon(Icons.download_done_rounded, size: 11, color: Colors.white),
+                              const SizedBox(width: 3),
                               Text(
-                                'Offline',
-                                style: TextStyle(
+                                strings.offlineBadge,
+                                style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -244,7 +269,7 @@ class _ZVideoCardState extends State<ZVideoCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        video.title,
+                        video.title.isEmpty ? strings.video : video.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleSmall?.copyWith(height: 1.35),
@@ -264,7 +289,7 @@ class _ZVideoCardState extends State<ZVideoCard> {
                     padding: const EdgeInsets.only(left: 2),
                     child: IconButton(
                       onPressed: widget.onMore,
-                      tooltip: 'More actions',
+                      tooltip: strings.more,
                       iconSize: 18,
                       visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.more_horiz_rounded),
@@ -325,6 +350,7 @@ class SliverVideoGrid extends StatelessWidget {
     required this.onTap,
     this.onMore,
     this.progressFor,
+    this.onIncomplete,
     this.downloadedIds = const <String>{},
     this.padding = const EdgeInsets.symmetric(horizontal: ZSpace.lg),
   });
@@ -333,6 +359,9 @@ class SliverVideoGrid extends StatelessWidget {
   final ValueChanged<Video> onTap;
   final ValueChanged<Video>? onMore;
   final double Function(Video video)? progressFor;
+
+  /// Called for a video that is on screen without a title.
+  final ValueChanged<Video>? onIncomplete;
   final Set<String> downloadedIds;
   final EdgeInsets padding;
 
@@ -363,6 +392,7 @@ class SliverVideoGrid extends StatelessWidget {
             delegate: SliverChildBuilderDelegate(
               (BuildContext context, int index) {
                 final Video video = videos[index];
+                if (video.title.isEmpty) onIncomplete?.call(video);
                 return ZVideoCard(
                   video: video,
                   onTap: () => onTap(video),
@@ -395,6 +425,15 @@ class ZChannelCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final String subscribers = subscriberLabel(
+      context.strings,
+      count: channel.subscriberCount,
+      hidden: channel.hiddenSubscriberCount,
+    );
+    final String meta = <String>[
+      if (channel.handle.isNotEmpty) channel.handle,
+      if (subscribers.isNotEmpty) subscribers,
+    ].join('  ·  ');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(ZRadius.lg),
@@ -402,12 +441,7 @@ class ZChannelCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: ZSpace.sm),
         child: Row(
           children: <Widget>[
-            ClipOval(
-              child: SizedBox.square(
-                dimension: 56,
-                child: ZNetworkImage(url: channel.avatarUrl),
-              ),
-            ),
+            ZAvatar(url: channel.avatarUrl, name: channel.title, size: 56),
             const SizedBox(width: ZSpace.md),
             Expanded(
               child: Column(
@@ -415,21 +449,20 @@ class ZChannelCard extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   Text(
-                    channel.title,
+                    channel.title.isEmpty ? context.strings.unknownChannel : channel.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    <String>[
-                      if (channel.handle.isNotEmpty) channel.handle,
-                      if (channel.subscriberLabel.isNotEmpty) channel.subscriberLabel,
-                    ].join('  ·  '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                  ),
+                  if (meta.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 2),
+                    Text(
+                      meta,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -477,7 +510,7 @@ class ZRemotePlaylistCard extends StatelessWidget {
                         if (playlist.itemCount != null) ...<Widget>[
                           const SizedBox(height: 4),
                           Text(
-                            '${playlist.itemCount} videos',
+                            videoCountLabel(context.strings, playlist.itemCount),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 12,
@@ -589,9 +622,8 @@ class ZErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppFailure? failure = error is AppFailure ? error as AppFailure : null;
-    final String message = userFailureMessage(error);
-    final bool missingKey = failure?.needsApiKey ?? false;
+    final AppStrings strings = context.strings;
+    final String message = failureText(strings, error);
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -601,13 +633,13 @@ class ZErrorView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               Icon(
-                missingKey ? Icons.key_off_rounded : Icons.error_outline_rounded,
+                Icons.error_outline_rounded,
                 size: 34,
                 color: ZScheme.of(context).warning,
               ),
               const SizedBox(height: ZSpace.md),
               Text(
-                missingKey ? 'API key needed' : 'Could not load this page',
+                strings.errorTitle,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
@@ -627,7 +659,7 @@ class ZErrorView extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Try again'),
+                      label: Text(strings.retry),
                     ),
                   if (secondaryLabel != null && onSecondary != null) ...<Widget>[
                     if (onRetry != null) const SizedBox(width: ZSpace.sm),
@@ -660,6 +692,11 @@ class ZSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    // Large text on a phone: side by side, the title would break inside a word.
+    final bool stacked =
+        trailing != null &&
+        MediaQuery.sizeOf(context).width < 600 &&
+        MediaQuery.textScalerOf(context).scale(10) > 12;
     return Padding(
       padding: padding,
       child: Row(
@@ -677,10 +714,11 @@ class ZSectionHeader extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
                   ),
                 ],
+                if (stacked) ?trailing,
               ],
             ),
           ),
-          ?trailing,
+          if (!stacked) ?trailing,
         ],
       ),
     );

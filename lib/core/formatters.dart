@@ -42,56 +42,39 @@ String formatClock(Duration duration) {
   return formatDuration(duration);
 }
 
-String compactCount(int? value) {
+String compactCount(int? value, {String locale = 'en'}) {
   if (value == null) return '';
   if (value < 1000) return '$value';
-  return NumberFormat.compact(locale: 'en').format(value);
+  return NumberFormat.compact(locale: locale).format(value);
 }
 
-String viewLabel(int? value) {
-  if (value == null) return 'Views unavailable';
-  final String count = compactCount(value);
-  return value == 1 ? '1 view' : '$count views';
+/// "1.5K views" in the interface language, or nothing when unknown.
+String viewLabel(AppStrings strings, int? value) {
+  if (value == null) return '';
+  return strings.views(value, shown: compactCount(value, locale: strings.languageCode));
 }
 
-String relativeTime(DateTime? date, {DateTime? now}) {
+String subscriberLabel(AppStrings strings, {required int? count, required bool hidden}) {
+  if (hidden) return strings.subscribersHidden;
+  if (count == null) return '';
+  return strings.subscribersCount(count, shown: compactCount(count, locale: strings.languageCode));
+}
+
+String videoCountLabel(AppStrings strings, int? count) {
+  if (count == null) return '';
+  return strings.videosCount(count, shown: compactCount(count, locale: strings.languageCode));
+}
+
+String relativeTime(AppStrings strings, DateTime? date, {DateTime? now}) {
   if (date == null) return '';
-  final DateTime current = now ?? DateTime.now();
-  final Duration diff = current.difference(date.toLocal());
-  if (diff.isNegative) return 'just now';
-  if (diff.inSeconds < 60) return 'just now';
-  if (diff.inMinutes < 60) {
-    final int m = diff.inMinutes;
-    return '$m minute${m == 1 ? '' : 's'} ago';
-  }
-  if (diff.inHours < 24) {
-    final int h = diff.inHours;
-    return '$h hour${h == 1 ? '' : 's'} ago';
-  }
-  if (diff.inDays < 7) {
-    final int d = diff.inDays;
-    return '$d day${d == 1 ? '' : 's'} ago';
-  }
-  if (diff.inDays < 30) {
-    final int w = diff.inDays ~/ 7;
-    return '$w week${w == 1 ? '' : 's'} ago';
-  }
-  if (diff.inDays < 365) {
-    final int m = diff.inDays ~/ 30;
-    return '$m month${m == 1 ? '' : 's'} ago';
-  }
-  final int y = diff.inDays ~/ 365;
-  return '$y year${y == 1 ? '' : 's'} ago';
-}
-
-String fullDate(DateTime? date) {
-  if (date == null) return '';
-  return DateFormat.yMMMMd('en').format(date.toLocal());
-}
-
-String shortDate(DateTime? date) {
-  if (date == null) return '';
-  return DateFormat.yMMMd('en').format(date.toLocal());
+  final Duration diff = (now ?? DateTime.now()).difference(date.toLocal());
+  if (diff.inSeconds < 60) return strings.justNow;
+  if (diff.inMinutes < 60) return strings.minutesAgo(diff.inMinutes);
+  if (diff.inHours < 24) return strings.hoursAgo(diff.inHours);
+  if (diff.inDays < 7) return strings.daysAgo(diff.inDays);
+  if (diff.inDays < 30) return strings.weeksAgo(diff.inDays ~/ 7);
+  if (diff.inDays < 365) return strings.monthsAgo(diff.inDays ~/ 30);
+  return strings.yearsAgo(diff.inDays ~/ 365);
 }
 
 String greetingFor(AppStrings strings) {
@@ -102,11 +85,17 @@ String greetingFor(AppStrings strings) {
   return strings.greetingEvening;
 }
 
-String formatBytes(int bytes) {
-  if (bytes < 1024) return '$bytes B';
-  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
-  if (bytes < 1024 * 1024 * 1024) {
-    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+String formatBytes(AppStrings strings, int bytes) {
+  final List<String> units = strings.byteUnits;
+  double value = bytes.toDouble();
+  int unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
   }
-  return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  final NumberFormat format = NumberFormat.decimalPatternDigits(
+    locale: strings.languageCode,
+    decimalDigits: unit == 0 ? 0 : 1,
+  );
+  return '${format.format(value)} ${units[unit]}';
 }
