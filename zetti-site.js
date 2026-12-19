@@ -2,7 +2,7 @@
 // `.perch` places, reacts to the interface (events "zentro:*" from app.js), and
 // talks only after the visitor has touched him or switched his sound on.
 // Without WebGL, with data saving or reduced motion his picture stays instead.
-import { loadZettiAudio, ZettiReactions, CUES } from './assets/zetti/zetti-audio.js';
+import { loadZettiAudio, ZettiReactions, CUES } from './assets/zetti/zetti-audio.js?v=3';
 
 const KIT = './assets/zetti/';
 const $ = (id) => document.getElementById(id);
@@ -18,7 +18,10 @@ delete CUES.look_around; // his idle glances stay silent here
 /* ---------- Sound ---------- */
 const ready = loadZettiAudio(KIT + 'zetti-audio.json').then((kit) => {
   audio = kit.audio;
-  captions = window.zentroLang === 'en' ? kit.config.lines : kit.config.captions;
+  // The same voice in two languages, and captions that match what is said.
+  const russian = window.zentroLang !== 'en';
+  captions = russian ? kit.config.captions : kit.config.lines;
+  if (russian) audio.voiceUrl = (_, line) => `${KIT}voice/ru/${line}.mp3`;
   react = new ZettiReactions(audio, kit.config.reactions);
   audio.onLine = (line) => {
     if (line) say(captions[line]); else hideCaption();
@@ -284,7 +287,7 @@ async function bringToLife() {
   const can = document.documentElement.dataset.zettiSeason !== 'cap' && !reduced && !navigator.connection?.saveData && hasWebGL();
   if (can) {
     try {
-      const { createZetti } = await import(KIT + 'zetti-stage.js');
+      const { createZetti } = await import(KIT + 'zetti-stage.js?v=3');
       robot = await createZetti(body, {
         model: KIT + 'zetti.glb', sleepAfter: 60,
         onStart: (clip) => react?.start(clip),

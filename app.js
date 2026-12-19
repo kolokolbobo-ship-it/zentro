@@ -139,8 +139,11 @@
       showMissingNotes({ windows: !!(setup || portable), android: !!apk });
     })
     .catch(function () {
-      setReleaseTexts(null, null);
-      showMissingNotes({ windows: false, android: false });
+      // Offline or over GitHub's hourly limit: the releases page still has the files.
+      var text = t('Не удалось узнать версию. Кнопки ведут на страницу релизов GitHub.');
+      $('release-line').textContent = text;
+      $('download-version').textContent = text;
+      document.querySelectorAll('a[data-asset]').forEach(function (a) { a.href = repoUrl + '/releases/latest'; });
     });
 })();
 

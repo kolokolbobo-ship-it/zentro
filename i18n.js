@@ -28,6 +28,7 @@
     'Версия уточняется…': 'Checking the latest version…',
     'Последняя версия ': 'Latest version ',
     'Релиз ещё не опубликован на GitHub.': 'No release on GitHub yet.',
+    'Не удалось узнать версию. Кнопки ведут на страницу релизов GitHub.': 'Could not check the version. The buttons open the GitHub releases page.',
     ' МБ': ' MB',
     // The app in the pictures
     'Доброе утро.': 'Good morning.', 'Добрый день.': 'Good afternoon.', 'Добрый вечер.': 'Good evening.',
@@ -49,7 +50,7 @@
     // Features
     'Сделан для просмотра,': 'Made for watching,', 'а не для удержания': 'not for keeping you hooked',
     'Лента, которой управляете вы': 'A feed you control',
-    '«Для вас» строится из истории и лайков прямо на устройстве. Темы можно скрыть, профиль сбросить, персонализацию выключить совсем.': '“For you” is built from your history and likes, right on your device. Hide topics, reset the profile or turn personalisation off completely.',
+    '«Для вас» строится из истории и лайков прямо на устройстве. Темы можно скрыть, профиль сбросить, персонализацию выключить совсем.': '“For you” is built from your history and likes, right on your device. Hide topics, reset the profile or turn personalization off completely.',
     'Попробуйте: выключите пару тем.': 'Try it: turn off a couple of topics.',
     'Все темы скрыты. Включите хотя бы одну.': 'All topics are hidden. Turn on at least one.',
     'Смотрите без сети': 'Watch offline',
@@ -68,7 +69,7 @@
     'Телеметрия': 'Telemetry', 'Её нет, как и аналитики.': 'None, and no analytics either.',
     'База SQLite на вашем устройстве.': 'An SQLite database on your device.',
     'Резервная копия': 'Backup', 'Обычный JSON-файл, который вы храните сами.': 'A plain JSON file that you keep yourself.',
-    'Исходный код': 'Source code', 'Открыт под лицензией GPL-3.0.': 'Open under the GPL-3.0 licence.',
+    'Исходный код': 'Source code', 'Открыт под лицензией GPL-3.0.': 'Open under the GPL-3.0 license.',
     // Download
     'Скачать Zentro': 'Download Zentro',
     'Загружаем сведения о версии…': 'Loading version details…',
