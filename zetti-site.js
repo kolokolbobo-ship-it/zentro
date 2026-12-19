@@ -18,7 +18,7 @@ delete CUES.look_around; // his idle glances stay silent here
 /* ---------- Sound ---------- */
 const ready = loadZettiAudio(KIT + 'zetti-audio.json').then((kit) => {
   audio = kit.audio;
-  captions = kit.config.captions;
+  captions = window.zentroLang === 'en' ? kit.config.lines : kit.config.captions;
   react = new ZettiReactions(audio, kit.config.reactions);
   audio.onLine = (line) => {
     if (line) say(captions[line]); else hideCaption();
@@ -268,7 +268,7 @@ perches.forEach((p) => watch.observe(p));
 addEventListener('resize', () => { if (!held && !air && x) { x = 0; place(); } });
 
 /* ---------- Loading: after the page itself ---------- */
-const invite = () => { if (!touched) say('Нажми на меня, я поздороваюсь', 7000); };
+const invite = () => { if (!touched) say(t('Нажми на меня, я поздороваюсь'), 7000); };
 // Asked first, so a device without 3D never downloads the 3D code.
 function hasWebGL() {
   const gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: true });

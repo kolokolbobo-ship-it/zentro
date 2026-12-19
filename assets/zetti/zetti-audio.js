@@ -17,6 +17,7 @@ export class ZettiAudio {
     this.turn = {};
     this.speaking = null;
     this.request = 0;
+    this.loading = 0;
     this.onLine = () => {}; // (line or null): for captions
   }
 
@@ -94,11 +95,13 @@ export class ZettiAudio {
    */
   async say(line, { priority = 1, voice = this.voice } = {}) {
     if (!voice || !this.ctx || this.ctx.state !== 'running' || this.settings.muted) return false;
-    if (this.speaking && priority < this.speaking.priority) return false;
+    if (priority < Math.max(this.speaking?.priority ?? 0, this.loading)) return false;
     const id = ++this.request;
+    this.loading = priority; // a line still on its way counts as well
     let buffer;
-    try { buffer = await this.buffer(this.voiceUrl(voice, line)); } catch { return false; }
+    try { buffer = await this.buffer(this.voiceUrl(voice, line)); } catch { if (id === this.request) this.loading = 0; return false; }
     if (id !== this.request) return false;
+    this.loading = 0;
     this.speaking?.cut();
     return new Promise((resolve) => {
       const s = this.source(buffer, this.voiceBus);
@@ -114,7 +117,7 @@ export class ZettiAudio {
     });
   }
 
-  hush() { this.request++; this.speaking?.cut(); }
+  hush() { this.request++; this.loading = 0; this.speaking?.cut(); }
 }
 
 /** Which effect belongs to which moment of which clip: [seconds, effect]. */

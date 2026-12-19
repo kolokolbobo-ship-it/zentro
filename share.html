@@ -14,6 +14,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
+<script src="i18n.js"></script>
 </head>
 <body>
 <main class="share-wrap">
@@ -43,7 +44,12 @@
     Если приложения нет, кнопка выше предложит установить его — видео по этой
     ссылке откроется в Zentro после установки.
   </p>
+  <div class="lang" role="group" aria-label="Язык">
+    <button type="button" value="ru" lang="ru" aria-label="Русский">RU</button>
+    <button type="button" value="en" lang="en" aria-label="English">EN</button>
+  </div>
 </main>
+<script>applyLanguage();</script>
 <script src="share.js"></script>
 </body>
 </html>

@@ -11,11 +11,11 @@
 
   function $(id) { return document.getElementById(id); }
   function formatMb(bytes) {
-    return bytes ? ' · ' + Math.max(1, Math.round(bytes / 1048576)) + ' МБ' : '';
+    return bytes ? ' · ' + Math.max(1, Math.round(bytes / 1048576)) + t(' МБ') : '';
   }
   function formatDate(iso) {
     try {
-      return new Date(iso).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+      return new Date(iso).toLocaleDateString(window.zentroLang === 'en' ? 'en-US' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
     } catch (e) { return ''; }
   }
   function findAsset(assets, re) {
@@ -69,7 +69,7 @@
   // The same greeting the app shows, by the visitor's clock.
   (function greet() {
     var h = new Date().getHours();
-    var text = h >= 5 && h < 12 ? 'Доброе утро.' : h >= 12 && h < 18 ? 'Добрый день.' : 'Добрый вечер.';
+    var text = h >= 5 && h < 12 ? t('Доброе утро.') : h >= 12 && h < 18 ? t('Добрый день.') : t('Добрый вечер.');
     document.querySelectorAll('[data-greeting]').forEach(function (el) { el.textContent = text; });
   })();
 
@@ -103,9 +103,9 @@
     var line = $('release-line');
     var chip = $('version-chip');
     var dl = $('download-version');
-    var text = tag ? ('Последняя версия ' + tag + (date ? ' · ' + date : '')) : '';
-    if (line) line.textContent = text || 'Релиз ещё не опубликован на GitHub.';
-    if (dl) dl.textContent = text ? ('Версия ' + tag + (date ? ' от ' + date : '') + (date && /\.$/.test(date) ? ' ' : '. ') + 'Файлы лежат в GitHub Releases.') : 'GitHub Releases пока недоступны — сборка ещё не опубликована.';
+    var text = tag ? (t('Последняя версия ') + tag + (date ? ' · ' + date : '')) : '';
+    if (line) line.textContent = text || t('Релиз ещё не опубликован на GitHub.');
+    if (dl) dl.textContent = text ? (t('Версия ') + tag + (date ? t(' от ') + date : '') + (date && /\.$/.test(date) ? ' ' : '. ') + t('Файлы лежат в GitHub Releases.')) : t('GitHub Releases пока недоступны — сборка ещё не опубликована.');
     if (chip && tag) { chip.hidden = false; chip.textContent = tag; }
   }
 
@@ -131,11 +131,11 @@
       var portable = findAsset(assets, matchers.windowsPortable);
       var apk = findAsset(assets, matchers.android);
       setReleaseTexts(release.tag_name, formatDate(release.published_at));
-      wireButton('btn-windows-setup', setup, 'Установщик (.exe)');
-      wireButton('btn-windows-portable', portable, 'Портативная (.zip)');
-      wireButton('btn-android-apk', apk, 'Скачать APK');
-      wireButton('btn-hero-android', apk, 'Скачать для Android');
-      wireButton('btn-hero-windows', setup, 'Скачать для Windows');
+      wireButton('btn-windows-setup', setup, t('Установщик (.exe)'));
+      wireButton('btn-windows-portable', portable, t('Портативная (.zip)'));
+      wireButton('btn-android-apk', apk, t('Скачать APK'));
+      wireButton('btn-hero-android', apk, t('Скачать для Android'));
+      wireButton('btn-hero-windows', setup, t('Скачать для Windows'));
       showMissingNotes({ windows: !!(setup || portable), android: !!apk });
     })
     .catch(function () {
@@ -152,12 +152,12 @@
   function tell(name, detail) { document.dispatchEvent(new CustomEvent('zentro:' + name, { detail: detail })); }
 
   var FEED = [
-    ['music', 'vinyl', 'Вечер с винилом: джаз без рекламы', 'Полка пластинок'],
-    ['travel', 'sea', 'Маяки северного берега', 'Тихий маршрут'],
-    ['science', 'rocket', 'Как проходит запуск: 10 минут до старта', 'Орбита рядом'],
-    ['food', 'ramen', 'Рамен дома, без спешки', 'Кухня на двоих'],
-    ['sport', 'pitch', 'Разбор атаки за три минуты', 'Поле с высоты'],
-    ['travel', 'train', 'Ночной поезд через горы', 'Окно вагона'],
+    ['music', 'vinyl', t('Вечер с винилом: джаз без рекламы'), t('Полка пластинок')],
+    ['travel', 'sea', t('Маяки северного берега'), t('Тихий маршрут')],
+    ['science', 'rocket', t('Как проходит запуск: 10 минут до старта'), t('Орбита рядом')],
+    ['food', 'ramen', t('Рамен дома, без спешки'), t('Кухня на двоих')],
+    ['sport', 'pitch', t('Разбор атаки за три минуты'), t('Поле с высоты')],
+    ['travel', 'train', t('Ночной поезд через горы'), t('Окно вагона')],
   ];
   var topics = $('topics'), feed = $('feed');
   function row(item) {
@@ -179,7 +179,7 @@
     if (!items.length) {
       var li = document.createElement('li');
       li.className = 'empty';
-      li.textContent = 'Все темы скрыты. Включите хотя бы одну.';
+      li.textContent = t('Все темы скрыты. Включите хотя бы одну.');
       feed.append(li);
     }
   }
@@ -191,14 +191,14 @@
     var run = !active.classList.contains('is-running');
     active.classList.toggle('is-running', run);
     active.classList.toggle('is-paused', !run);
-    state.textContent = run ? 'Загружается' : 'Пауза';
-    toggle.setAttribute('aria-label', run ? 'Приостановить загрузку' : 'Продолжить загрузку');
+    state.textContent = run ? t('Загружается') : t('Пауза');
+    toggle.setAttribute('aria-label', run ? t('Приостановить загрузку') : t('Продолжить загрузку'));
   });
   $('dl-fill').addEventListener('animationend', function () {
     active.className = 'dl is-done';
-    active.querySelector('small').textContent = 'Готово, доступно без сети';
+    active.querySelector('small').textContent = t('Готово, доступно без сети');
     toggle.disabled = true;
-    toggle.setAttribute('aria-label', 'Загрузка завершена');
+    toggle.setAttribute('aria-label', t('Загрузка завершена'));
   });
   new IntersectionObserver(function (entries) {
     $('queue').classList.toggle('in-view', entries[0].isIntersecting);
@@ -207,7 +207,7 @@
   $('mini-toggle').addEventListener('click', function () {
     var mini = $('player').classList.toggle('is-mini');
     this.setAttribute('aria-pressed', mini);
-    this.textContent = mini ? 'Развернуть плеер' : 'Свернуть плеер';
+    this.textContent = mini ? t('Развернуть плеер') : t('Свернуть плеер');
   });
 })();
 
@@ -236,13 +236,13 @@
 
   function tell(name, detail) { document.dispatchEvent(new CustomEvent('zentro:' + name, { detail: detail })); }
 
-  var VINYL = ['vinyl', 'Вечер с винилом: джаз без рекламы', 'Полка пластинок', '42:17'];
-  var TRAIN = ['train', 'Ночной поезд через горы', 'Окно вагона', '1:05:48'];
-  var PITCH = ['pitch', 'Разбор атаки за три минуты', 'Поле с высоты', '3:05'];
-  var ROCKET = ['rocket', 'Как проходит запуск: 10 минут до старта', 'Орбита рядом', '12:48'];
-  var SEA = ['sea', 'Маяки северного берега', 'Тихий маршрут', '24:10'];
-  var RAMEN = ['ramen', 'Рамен дома, без спешки', 'Кухня на двоих', '18:02'];
-  var FEEDS = { all: ['Для вас', VINYL, TRAIN], music: ['Музыка', VINYL, SEA], sport: ['Спорт', PITCH, RAMEN], science: ['Наука', ROCKET, TRAIN] };
+  var VINYL = ['vinyl', t('Вечер с винилом: джаз без рекламы'), t('Полка пластинок'), '42:17'];
+  var TRAIN = ['train', t('Ночной поезд через горы'), t('Окно вагона'), '1:05:48'];
+  var PITCH = ['pitch', t('Разбор атаки за три минуты'), t('Поле с высоты'), '3:05'];
+  var ROCKET = ['rocket', t('Как проходит запуск: 10 минут до старта'), t('Орбита рядом'), '12:48'];
+  var SEA = ['sea', t('Маяки северного берега'), t('Тихий маршрут'), '24:10'];
+  var RAMEN = ['ramen', t('Рамен дома, без спешки'), t('Кухня на двоих'), '18:02'];
+  var FEEDS = { all: [t('Для вас'), VINYL, TRAIN], music: [t('Музыка'), VINYL, SEA], sport: [t('Спорт'), PITCH, RAMEN], science: [t('Наука'), ROCKET, TRAIN] };
   var topic = 'all';
 
   function fill(el, item) {
@@ -275,8 +275,8 @@
   var QUERY = 'jingle bells';
   // Pexels #6503974 "Snowfall during winter" (Pexels license, free to use).
   var VIDEO_URL = 'https://videos.pexels.com/video-files/6503974/6503974-sd_640_360_25fps.mp4';
-  var VIDEO_TITLE = 'Jingle Bells — зимний снегопад';
-  var VIDEO_META = 'Jingle Bells · видео';
+  var VIDEO_TITLE = t('Jingle Bells — зимний снегопад');
+  var VIDEO_META = t('Jingle Bells · видео');
 
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var saveData = navigator.connection && navigator.connection.saveData;
@@ -321,7 +321,7 @@
     if (!soundBtn) return;
     soundBtn.classList.toggle('is-on', on);
     soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    soundBtn.setAttribute('aria-label', on ? 'Выключить Jingle Bells' : 'Включить Jingle Bells');
+    soundBtn.setAttribute('aria-label', on ? t('Выключить Jingle Bells') : t('Включить Jingle Bells'));
   }
   function stopSound() {
     if (audio) { try { audio.pause(); audio.currentTime = 0; } catch (e) { /* ignore */ } }
@@ -385,7 +385,7 @@
   function startVideo(my) {
     if (my !== runId) return;
     setPhase('playing');
-    sectionEl.textContent = 'Сейчас играет';
+    sectionEl.textContent = t('Сейчас играет');
     titleEl.textContent = VIDEO_TITLE;
     metaEl.textContent = VIDEO_META;
     card.classList.add('is-video', 'is-running');

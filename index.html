@@ -16,6 +16,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=Sora:wght@800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
+<link rel="alternate" hreflang="en" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=en">
+<link rel="alternate" hreflang="ru" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=ru">
+<script src="i18n.js"></script>
 <script src="config.js"></script>
 </head>
 <body>
@@ -31,6 +34,10 @@
     <a id="nav-github" href="#" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <span class="version-chip" id="version-chip" hidden></span>
+  <div class="lang" role="group" aria-label="Язык">
+    <button type="button" value="ru" lang="ru" aria-label="Русский">RU</button>
+    <button type="button" value="en" lang="en" aria-label="English">EN</button>
+  </div>
   <div class="sound" id="sound" hidden>
     <button type="button" class="sound-button" id="sound-button" aria-expanded="false" aria-controls="sound-panel" aria-label="Звук Зетти">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6l4.9 4V5.2l-4.9 4z"/><path class="wave" d="M15.4 8.8a4.6 4.6 0 0 1 0 6.4M18 6.4a8 8 0 0 1 0 11.2"/><path class="cross" d="m15.8 9.8 4.6 4.6m0-4.6-4.6 4.6"/></svg>
@@ -298,6 +305,7 @@
   </nav>
 </footer>
 
+<script>applyLanguage();</script>
 <script src="app.js" defer></script>
 <script src="zetti-site.js" type="module"></script>
 </body>
