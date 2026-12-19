@@ -1,0 +1,107 @@
+{
+ "voice": {
+  "id": "C",
+  "name": "Zetti",
+  "language": "en-US",
+  "path": "voice/"
+ },
+ "sfxPath": "sfx/",
+ "volume": {
+  "sfx": 0.8,
+  "voice": 1
+ },
+ "lines": {
+  "intro": "Hey! I'm Zetti, your little companion inside Zentro. Nice to meet you! What are we going to explore today?",
+  "hey": "Hey!",
+  "whoa": "Whoa!",
+  "yay": "Yay!",
+  "oops": "Oops!",
+  "im_okay": "I'm okay!",
+  "good_night": "Good night!",
+  "see_you_later": "See you later!"
+ },
+ "reactions": {
+  "wave": {
+   "line": "hey",
+   "at": 0.75,
+   "priority": 1,
+   "every": 20
+  },
+  "tap_reaction": {
+   "line": "hey",
+   "at": 0.3,
+   "priority": 1,
+   "every": 12
+  },
+  "happy": {
+   "line": "yay",
+   "at": 1,
+   "priority": 1,
+   "every": 15
+  },
+  "excited": {
+   "line": "yay",
+   "at": 1.1,
+   "priority": 1,
+   "every": 15
+  },
+  "celebrate": {
+   "line": "yay",
+   "at": 1.2,
+   "priority": 2,
+   "every": 8
+  },
+  "edge_reaction": {
+   "line": "oops",
+   "at": 0.45,
+   "priority": 2,
+   "every": 8
+  },
+  "edge_reaction_left": {
+   "line": "oops",
+   "at": 0.45,
+   "priority": 2,
+   "every": 8
+  },
+  "impact": {
+   "line": "oops",
+   "at": 0.35,
+   "priority": 2,
+   "every": 8
+  },
+  "fall": {
+   "line": "whoa",
+   "at": 0.2,
+   "priority": 3,
+   "every": 4
+  },
+  "get_up": {
+   "line": "im_okay",
+   "at": 1.9,
+   "priority": 3,
+   "every": 4
+  },
+  "sleep": {
+   "line": "good_night",
+   "at": 0.3,
+   "priority": 1,
+   "every": 30
+  },
+  "wake_up": {
+   "line": "hey",
+   "at": 1.2,
+   "priority": 1,
+   "every": 10
+  }
+ },
+ "captions": {
+  "intro": "Привет! Я Зетти, твой маленький помощник в Zentro. Рад знакомству! Что посмотрим сегодня?",
+  "hey": "Привет!",
+  "whoa": "Ого-о!",
+  "yay": "Ура!",
+  "oops": "Ой!",
+  "im_okay": "Я в порядке!",
+  "good_night": "Спокойной ночи!",
+  "see_you_later": "До встречи!"
+ }
+}

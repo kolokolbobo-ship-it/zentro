@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
+<script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
 </head>
 <body>
 <main class="share-wrap">
@@ -20,6 +21,11 @@
     <img src="assets/logo-symbol.png" alt="" width="26" height="26">
     <span>ZENTRO</span>
   </a>
+
+  <div class="share-zetti">
+    <img id="share-zetti" src="assets/zetti/zetti-beanie.webp" alt="Zetti — маскот Zentro" width="512" height="512">
+    <script>if (document.documentElement.dataset.zettiSeason === 'cap') document.getElementById('share-zetti').src = 'assets/zetti/zetti-cap.webp';</script>
+  </div>
 
   <div class="share-card" id="share-card">
     <img class="share-thumb" id="share-thumb" alt="" hidden>
