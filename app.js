@@ -130,7 +130,9 @@
       var setup = findAsset(assets, matchers.windowsSetup);
       var portable = findAsset(assets, matchers.windowsPortable);
       var apk = findAsset(assets, matchers.android);
-      setReleaseTexts(release.tag_name, formatDate(release.published_at));
+      // A tag may carry a name (zetti-3d-v1.1.0); visitors only need the number.
+      var number = /v?\d+(\.\d+)+/.exec(release.tag_name);
+      setReleaseTexts(number ? number[0] : release.tag_name, formatDate(release.published_at));
       wireButton('btn-windows-setup', setup, t('Установщик (.exe)'));
       wireButton('btn-windows-portable', portable, t('Портативная (.zip)'));
       wireButton('btn-android-apk', apk, t('Скачать APK'));
