@@ -5,94 +5,161 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zentro — локальный клиент для видео на Windows и Android</title>
 <meta name="description" content="Zentro — быстрый локальный клиент для видео: без аккаунта, без ключа и квоты, с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.">
+<meta name="theme-color" content="#000000">
 <meta property="og:title" content="Zentro">
 <meta property="og:description" content="Локальный клиент для видео на Windows и Android. Без аккаунта, без ключа, без лишнего шума.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="assets/appicon-256.png">
+<meta property="og:image" content="https://kolokolbobo-ship-it.github.io/zentro/assets/screens/home-en.webp">
 <link rel="icon" type="image/png" href="assets/appicon-256.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-<noscript><style>.reveal { opacity: 1; transform: none; }</style></noscript>
+<link rel="preload" href="assets/fonts/WixMadeforDisplay.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=5">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
+<link rel="alternate" hreflang="en" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=en">
+<link rel="alternate" hreflang="ru" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=ru">
+<script src="i18n.js?v=5"></script>
 <script src="config.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#download">Перейти к загрузке</a>
 <header class="site-header">
   <a class="brand" href="./" aria-label="Zentro — на главную">
     <img class="brand-mark" src="assets/logo-symbol.png" alt="" width="28" height="28">
-    <span class="brand-word">ZENTRO</span>
+    <span class="brand-word">Zentro</span>
   </a>
   <nav class="site-nav" aria-label="Навигация">
     <a href="#features">Возможности</a>
+    <a href="#engine">Скоро</a>
     <a href="#download">Скачать</a>
     <a id="nav-github" href="#" target="_blank" rel="noopener">GitHub</a>
   </nav>
   <span class="version-chip" id="version-chip" hidden></span>
+  <div class="lang" role="group" aria-label="Язык">
+    <button type="button" value="ru" lang="ru" aria-label="Русский">RU</button>
+    <button type="button" value="en" lang="en" aria-label="English">EN</button>
+  </div>
+  <div class="sound" id="sound" hidden>
+    <button type="button" class="sound-button" id="sound-button" aria-expanded="false" aria-controls="sound-panel" aria-label="Звук Зетти">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.2v5.6h3.6l4.9 4V5.2l-4.9 4z"/><path class="wave" d="M15.4 8.8a4.6 4.6 0 0 1 0 6.4M18 6.4a8 8 0 0 1 0 11.2"/><path class="cross" d="m15.8 9.8 4.6 4.6m0-4.6-4.6 4.6"/></svg>
+    </button>
+    <div class="sound-panel" id="sound-panel" hidden>
+      <label class="switch-row"><span>Звук Зетти</span><input type="checkbox" role="switch" class="switch" id="sound-on"></label>
+      <label class="range-row"><span>Голос</span><input type="range" id="sound-voice" min="0" max="1" step="0.05"></label>
+      <label class="range-row"><span>Эффекты</span><input type="range" id="sound-sfx" min="0" max="1" step="0.05"></label>
+    </div>
+  </div>
 </header>
 
 <main>
   <section class="hero">
     <div class="hero-copy">
-      <p class="eyebrow">Локальный клиент для видео</p>
       <h1>Смотри видео.<br>Ничего лишнего.</h1>
-      <p class="lead">
-        Zentro — быстрый клиент для Windows и Android без аккаунта и подсказок
-        извне. Никакого API-ключа и квоты: метаданные и поиск идут через
-        локальный YouTube.js и публичные резервные источники, а рекомендации
-        строятся только из вашей активности — на вашем устройстве.
-      </p>
+      <p class="lead">Быстрый клиент для Windows и Android. Без аккаунта, API-ключа и телеметрии: история, лайки и рекомендации остаются на вашем устройстве.</p>
       <div class="hero-actions">
-        <a class="btn btn-primary" id="btn-hero-android" href="#download" data-asset="android">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3.2v18l14.5-9z"/></svg>
-          Скачать для Android
-        </a>
         <a class="btn btn-ghost" id="btn-hero-windows" href="#download" data-asset="windowsSetup">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg>
-          Скачать для Windows
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg><span class="btn-label">Скачать для Windows</span>
+        </a>
+        <a class="btn btn-ghost" id="btn-hero-android" href="#download" data-asset="android">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 7.6 5.6 4.8a.6.6 0 0 1 1-.6l1.7 2.9a9.3 9.3 0 0 1 7.4 0l1.7-2.9a.6.6 0 0 1 1 .6l-1.6 2.8A8.6 8.6 0 0 1 21 14.6H3a8.6 8.6 0 0 1 4.2-7ZM8 11.9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM3 16h18v2.6a1.4 1.4 0 0 1-1.4 1.4H4.4A1.4 1.4 0 0 1 3 18.6Z"/></svg><span class="btn-label">Скачать для Android</span>
         </a>
       </div>
       <p class="release-line" id="release-line">Версия уточняется…</p>
-      <ul class="hero-points">
-        <li>Без аккаунта и телеметрии</li>
-        <li>Оффлайн-загрузки в приватное хранилище</li>
-        <li>Мини-плеер, PiP и фоновое воспроизведение</li>
-      </ul>
     </div>
 
-    <div class="hero-device" aria-hidden="true">
-      <div class="hero-zetti zetti-bob">
-        <img class="hat-cap" src="assets/zetti-cap.png" alt="Zetti — маскот Zentro" width="124" height="124">
-        <img class="hat-beanie" src="assets/zetti-beanie.png" alt="Zetti — маскот Zentro" width="124" height="124">
-      </div>
-      <div class="phone">
-        <div class="phone-notch"></div>
-        <div class="phone-screen">
-          <div class="mock-top">
-            <img src="assets/logo-symbol.png" alt="" width="20" height="20">
-            <span class="mock-search">Поиск видео, каналов…</span>
+    <div class="stage" data-zetti-area>
+      <div class="scene hero-mark" id="hero-mark" aria-hidden="true"><img class="scene-picture" src="assets/logo-symbol.png" alt="" width="256" height="256"></div>
+      <div class="devices"><div class="rig" id="rig">
+        <div class="window solid">
+          <div class="window-bar" aria-hidden="true"><img src="assets/logo-symbol.png" alt="" width="14" height="14"><span>Zentro</span><i></i><i></i><i></i></div>
+          <img class="window-shot" id="window-shot" alt="Главная страница Zentro 1.4.0 на Windows" width="1424" height="881" decoding="async">
+          <script>document.getElementById('window-shot').src = 'assets/screens/home-' + window.zentroLang + '.webp';</script>
+        </div>
+
+        <div class="phone solid">
+          <div class="phone-screen">
+            <div class="mock-top">
+              <img src="assets/logo-symbol.png" alt="" width="20" height="20">
+              <span class="mock-search" id="mock-search"><span class="mock-query" id="mock-query">Поиск видео, каналов…</span><span class="mock-caret"></span></span>
+            </div>
+            <div class="mock-banner"><p>Твой медиаплеер.<br>Твои правила.</p></div>
+            <div class="mock-chips" id="mock-chips" role="group" aria-label="Темы в примере ленты">
+              <button type="button" class="mock-chip" aria-pressed="true" data-topic="all">Все</button>
+              <button type="button" class="mock-chip" aria-pressed="false" data-topic="music">Музыка</button>
+              <button type="button" class="mock-chip" aria-pressed="false" data-topic="sport">Спорт</button>
+              <button type="button" class="mock-chip" aria-pressed="false" data-topic="science">Наука</button>
+            </div>
+            <p class="mock-section" id="mock-section">Для вас</p>
+            <div class="mock-card mock-card-featured" id="mock-card-featured">
+              <div class="mock-thumb thumb">
+                <img id="mock-card-cover" src="assets/scenes/vinyl.svg" alt="" width="640" height="360">
+                <div class="mock-fallback" aria-hidden="true">
+                      <svg viewBox="0 0 300 170" preserveAspectRatio="xMidYMid slice">
+                      <rect width="300" height="170" fill="#12233d"/>
+                      <circle cx="252" cy="32" r="15" fill="#f4f6ff"/>
+                      <circle cx="246" cy="28" r="13" fill="#12233d" opacity=".35"/>
+                      <g fill="#0d2b1f">
+                      <polygon points="16,170 38,104 60,170"/>
+                      <polygon points="52,170 78,92 104,170"/>
+                      <polygon points="226,170 250,100 274,170"/>
+                      </g>
+                      <g fill="#ffffff" opacity=".9">
+                      <polygon points="32,118 38,104 44,118"/>
+                      <polygon points="72,106 78,92 84,106"/>
+                      <polygon points="244,114 250,100 256,114"/>
+                      </g>
+                      <circle cx="250" cy="98" r="3.4" fill="#ffd76a"/>
+                      <path d="M0 170 L0 150 Q80 138 160 148 Q240 158 300 146 L300 170 Z" fill="#eef3fb"/>
+                      <g fill="#ffffff">
+                      <circle class="snow-dot" cx="36" cy="-4" r="2.6"/>
+                      <circle class="snow-dot" style="animation-delay:-1.4s" cx="92" cy="-4" r="2"/>
+                      <circle class="snow-dot" style="animation-delay:-2.8s" cx="150" cy="-4" r="2.8"/>
+                      <circle class="snow-dot" style="animation-delay:-0.7s" cx="205" cy="-4" r="2.1"/>
+                      <circle class="snow-dot" style="animation-delay:-3.9s" cx="262" cy="-4" r="2.5"/>
+                      <circle class="snow-dot" style="animation-delay:-2.1s" cx="64" cy="-4" r="1.7"/>
+                      </g>
+                      <g class="note-float" fill="#bff3f8">
+                      <g transform="translate(118,58)">
+                      <ellipse cx="0" cy="10" rx="5" ry="3.6" transform="rotate(-18)"/>
+                      <rect x="3.4" y="-8" width="2.2" height="18"/>
+                      <path d="M5.6 -8 q7 2 6 9 l-2.4 .8 q0 -5 -3.6 -6.4 Z"/>
+                      </g>
+                      <g transform="translate(176,40) scale(.8)">
+                      <ellipse cx="0" cy="10" rx="5" ry="3.6" transform="rotate(-18)"/>
+                      <rect x="3.4" y="-8" width="2.2" height="18"/>
+                      <path d="M5.6 -8 q7 2 6 9 l-2.4 .8 q0 -5 -3.6 -6.4 Z"/>
+                      </g>
+                      </g>
+                      </svg>
+                      </div>
+                <video class="mock-video" id="mock-video" preload="none" muted loop playsinline></video>
+                <span class="mock-dur" id="mock-card-dur">42:17</span>
+                <span class="mock-video-badge" id="mock-video-badge">Jingle Bells</span>
+                <button type="button" class="mock-sound" id="mock-sound" aria-label="Включить Jingle Bells" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4Zm13.5 3a3.5 3.5 0 0 0-2-3.15v6.3a3.5 3.5 0 0 0 2-3.15Zm-2-7.6v2.1a5.5 5.5 0 0 1 0 11v2.1a7.5 7.5 0 0 0 0-15.2Z"/></svg>
+                </button>
+                <div class="mock-progress"><span class="mock-progress-fill"></span></div>
+              </div>
+              <p class="mock-title" id="mock-card-title">Вечер с винилом: джаз без рекламы</p>
+              <p class="mock-meta" id="mock-card-meta">Полка пластинок</p>
+              <audio id="mock-audio" src="assets/audio/jingle-bells.wav" loop preload="none"></audio>
+            </div>
+            <div class="mock-card" id="mock-card-second">
+              <div class="mock-thumb thumb"><img src="assets/scenes/train.svg" alt="" width="640" height="360"><span class="mock-dur">1:05:48</span></div>
+              <p class="mock-title">Ночной поезд через горы</p>
+              <p class="mock-meta">Окно вагона</p>
+            </div>
           </div>
-          <p class="mock-greeting">Доброе утро.</p>
-          <div class="mock-chips">
-            <span class="mock-chip is-active">Все</span>
-            <span class="mock-chip">Music</span>
-            <span class="mock-chip">Gaming</span>
-            <span class="mock-chip">News</span>
-          </div>
-          <p class="mock-section">Для вас</p>
-          <div class="mock-card">
-            <div class="mock-thumb thumb-a"><span class="mock-live">LIVE</span><span class="mock-dur">1:05:48</span></div>
-            <p class="mock-title">lofi hip hop radio — beats to relax/study to</p>
-            <p class="mock-meta">Lofi Girl · 8.59K watching</p>
-          </div>
-          <div class="mock-card">
-            <div class="mock-thumb thumb-b"><span class="mock-dur">10:35</span></div>
-            <p class="mock-title">Big Buck Bunny 60fps 4K — Official Blender Foundation</p>
-            <p class="mock-meta">Blender · 23M views</p>
-          </div>
-          <div class="mock-nav">
-            <span class="is-active">Главная</span><span>Поиск</span><span>Библиотека</span><span>Настройки</span>
+        </div>
+      </div></div>
+
+      <div class="perch perch-hero" data-perch="hero">
+        <!-- One Zetti for the whole page: zetti-site.js moves him between the perches. -->
+        <div class="zetti" id="zetti">
+          <span class="zetti-shadow"></span>
+          <div class="zetti-body" id="zetti-body">
+            <img src="assets/zetti/zetti-beanie.webp" alt="" width="512" height="512" id="zetti-picture">
+            <script>if (document.documentElement.dataset.zettiSeason === 'cap') document.getElementById('zetti-picture').src = 'assets/zetti/zetti-cap.webp';</script>
+            <button type="button" class="zetti-hit" id="zetti-hit" aria-label="Зетти, маскот Zentro. Нажмите, чтобы он поздоровался"></button>
+            <p class="zetti-caption" id="zetti-caption" role="status"></p>
           </div>
         </div>
       </div>
@@ -100,94 +167,155 @@
   </section>
 
   <section class="features" id="features">
-    <div class="section-head reveal">
-      <p class="eyebrow">Возможности</p>
-      <h2>Сделан для просмотра, а не для удержания</h2>
+    <h2>Сделан для просмотра,<br>а&nbsp;не&nbsp;для&nbsp;удержания</h2>
+
+    <div class="feature feature-voice">
+      <div class="feature-text">
+        <h3>Выберите, на каком языке слушать</h3>
+        <p>Если автор перевёл своё видео, нужная озвучка включается прямо в плеере. Или один раз в настройках, и дальше Zentro выберет её сам.</p>
+        <p class="try">Попробуйте на Зетти: один голос, два языка.</p>
+        <div class="voices" id="voices" role="group" aria-label="Язык озвучки">
+          <button type="button" class="btn btn-ghost" value="ru" lang="ru">Русский</button>
+          <button type="button" class="btn btn-ghost" value="en" lang="en">English</button>
+        </div>
+      </div>
+      <div class="ring" data-zetti-area>
+        <div class="scene" id="voice-ring" aria-hidden="true"></div>
+        <div class="perch perch-voice" data-perch="voice"></div>
+      </div>
     </div>
-    <div class="feature-grid">
-      <article class="feature-card reveal">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a7 7 0 0 1 7 7c0 2.4-1.2 3.9-2.4 5.2-.9 1-1.6 1.8-1.6 2.8H9c0-1-.7-1.8-1.6-2.8C6.2 12.9 5 11.4 5 9a7 7 0 0 1 7-7ZM9.5 19h5v1.5a1.5 1.5 0 0 1-1.5 1.5h-2A1.5 1.5 0 0 1 9.5 20.5Z"/></svg>
-        <h3>Рекомендации только ваши</h3>
-        <p>Лента «Для вас» строится из истории просмотров и лайков на устройстве: с затуханием сигналов, исключённой просмотренной историей и сбросом профиля в настройках. Никаких внешних трекеров.</p>
-      </article>
-      <article class="feature-card reveal">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.2l3.6-3.6 1.4 1.4L12 16l-5-5 1.4-1.4L12 13.2V3h0ZM5 19h14v2H5z"/></svg>
-        <h3>Оффлайн-загрузки</h3>
-        <p>Скачивайте видео в приватное хранилище приложения: выбор качества, оценка размера, пауза и докачка, очередь загрузок и локальное воспроизведение без сети.</p>
-      </article>
-      <article class="feature-card reveal">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v11h-2V7H5v10h6v2H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm13 13h4v4h-4z"/></svg>
-        <h3>Мини-плеер и фон</h3>
-        <p>Встроенный мини-плеер на Windows и Android, системный PiP, плавающее мини-окно на десктопе и медиа-уведомление с фоном на Android.</p>
-      </article>
-      <article class="feature-card reveal">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-8.5 10.5H11L9.5 22 18 11.5h-6.5Z"/></svg>
-        <h3>Без ключа и квоты</h3>
-        <p>Никакого YouTube Data API: поиск и метаданные — через локальный YouTube.js и резервные Piped/Invidious/innertube. Работать не перестанет из-за дневного лимита.</p>
-      </article>
-      <article class="feature-card reveal">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16l-3-2-3 2-3-2-3 2-3-2V4a1 1 0 0 1 1-1Zm2 4h8V5H8Zm0 4h8V9H8Zm0 4h5v-2H8Z"/></svg>
-        <h3>Лайки и интересы — под контролем</h3>
-        <p>Анимированный лайк с сохранением состояния, экран «Интересы»: отключение персонализации, сброс профиля, скрытие категорий и очистка истории.</p>
-      </article>
-      <article class="feature-card reveal">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 5 3.1 8.4 7 10 3.9-1.6 7-5 7-10V6Zm-1.6 12.6-2.3-2.3 1.1-1.1 1.2 1.2 4.4-4.4 1.1 1.1Z"/></svg>
-        <h3>Локальнее некуда</h3>
-        <p>Вся библиотека — SQLite на устройстве. Без аккаунтов, аналитики и телеметрии; резервные копии — обычный JSON-файл, который вы контролируете.</p>
-      </article>
+
+    <div class="feature">
+      <div class="feature-text">
+        <h3>Лента, которой управляете вы</h3>
+        <p>«Для вас» строится из истории и лайков прямо на устройстве. Темы можно скрыть, профиль сбросить, персонализацию выключить совсем.</p>
+        <p class="try">Попробуйте: выключите пару тем.</p>
+      </div>
+      <div class="panel interests" data-zetti-area>
+        <div class="perch perch-interests" data-perch="interests"></div>
+        <div class="topics" id="topics">
+          <p class="panel-title">Интересы</p>
+          <label class="switch-row"><span>Музыка</span><input type="checkbox" role="switch" class="switch" value="music" checked></label>
+          <label class="switch-row"><span>Путешествия</span><input type="checkbox" role="switch" class="switch" value="travel" checked></label>
+          <label class="switch-row"><span>Наука</span><input type="checkbox" role="switch" class="switch" value="science" checked></label>
+          <label class="switch-row"><span>Кухня</span><input type="checkbox" role="switch" class="switch" value="food" checked></label>
+          <label class="switch-row"><span>Спорт</span><input type="checkbox" role="switch" class="switch" value="sport" checked></label>
+        </div>
+        <div class="feed">
+          <p class="panel-title">Для вас</p>
+          <ul id="feed" aria-live="polite"></ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="feature feature-flip">
+      <div class="feature-text">
+        <h3>Смотрите без сети</h3>
+        <p>Видео скачиваются в приватное хранилище приложения. Качество и примерный размер видно заранее, загрузку можно остановить и продолжить с того же места.</p>
+      </div>
+      <div class="panel queue" id="queue">
+        <p class="panel-title">Загрузки</p>
+        <div class="dl is-running" id="dl-active">
+          <img src="assets/scenes/sea.svg" alt="" width="640" height="360" loading="lazy">
+          <div class="dl-info"><p>Маяки северного берега</p><small><span id="dl-state">Загружается</span> · 1080p · 386 МБ</small><span class="dl-bar"><i id="dl-fill"></i></span></div>
+          <button type="button" class="round" id="dl-toggle" aria-label="Приостановить загрузку"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 6h3v12H8zM13 6h3v12h-3z"/><path class="i-play" d="M8.5 5.8v12.4L18 12z"/><path class="i-done" d="m5.6 12.4 4.2 4.2 8.6-8.8-1.5-1.4-7.1 7.2-2.8-2.7z"/></svg></button>
+        </div>
+        <div class="dl">
+          <img src="assets/scenes/ramen.svg" alt="" width="640" height="360" loading="lazy">
+          <div class="dl-info"><p>Рамен дома, без спешки</p><small>В очереди · 720p · 164 МБ</small></div>
+        </div>
+        <div class="dl is-done">
+          <img src="assets/scenes/train.svg" alt="" width="640" height="360" loading="lazy">
+          <div class="dl-info"><p>Ночной поезд через горы</p><small>Готово, доступно без сети</small></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="feature">
+      <div class="feature-text">
+        <h3>Видео не мешает делам</h3>
+        <p>Сверните плеер в угол и листайте дальше. На Windows есть отдельное плавающее окно, на Android «картинка в картинке» и звук в фоне с управлением из уведомления.</p>
+        <button type="button" class="btn btn-ghost" id="mini-toggle" aria-pressed="false">Свернуть плеер</button>
+      </div>
+      <div class="panel player" id="player" aria-hidden="true">
+        <div class="player-page"><p class="panel-title">Похожие</p><div class="w-grid">
+          <div class="w-card"><div class="thumb"><img src="assets/scenes/rocket.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">12:48</span></div><p>Как проходит запуск</p><small>Орбита рядом</small></div>
+          <div class="w-card"><div class="thumb"><img src="assets/scenes/vinyl.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">42:17</span></div><p>Вечер с винилом</p><small>Полка пластинок</small></div>
+          <div class="w-card"><div class="thumb"><img src="assets/scenes/pitch.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">3:05</span></div><p>Разбор атаки за три минуты</p><small>Поле с высоты</small></div>
+          <div class="w-card"><div class="thumb"><img src="assets/scenes/ramen.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">18:02</span></div><p>Рамен дома, без спешки</p><small>Кухня на двоих</small></div>
+        </div></div>
+        <div class="player-video"><img src="assets/scenes/train.svg" alt="" width="640" height="360" loading="lazy"><span class="player-bar"><i></i></span></div>
+      </div>
     </div>
   </section>
 
-  <section class="download" id="download">
-    <div class="section-head reveal">
-      <p class="eyebrow">Загрузка</p>
-      <h2>Скачать Zentro</h2>
-      <p class="section-sub" id="download-version">Актуальная версия подгружается из GitHub Releases…</p>
+  <section class="engine" id="engine" aria-labelledby="engine-title">
+    <div class="engine-copy">
+      <h2 id="engine-title">Скоро у&nbsp;Zentro появится своя дорога</h2>
+      <p>Мы готовим собственный движок источников. Один источник замолчал, другой подхватил, а видео идёт дальше. Остальное пока не расскажем.</p>
     </div>
+    <div class="engine-stage" data-zetti-area>
+      <div class="scene" id="engine-scene"><img class="scene-picture" src="assets/screens/engine.webp" alt="Пять источников сходятся в знаке Zentro, и из него выходит одно видео" width="1600" height="760" loading="lazy" decoding="async"></div>
+      <div class="perch perch-engine" data-perch="engine"></div>
+    </div>
+    <div class="engine-controls" id="engine-controls" hidden>
+      <button type="button" class="btn btn-light" id="engine-cut">Оборвать поток</button>
+      <p id="engine-status" role="status">Видео идёт из источника 3.</p>
+    </div>
+    <p class="engine-note">Это объёмный набросок замысла. В версии 1.4.0 движка ещё нет.</p>
+  </section>
 
-    <div class="platform-grid">
-      <article class="platform-card reveal" id="card-windows">
-        <div class="platform-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg>
-        </div>
-        <h3>Windows 10/11 x64</h3>
-        <p class="platform-meta" data-meta="windows">Установщик и портативная версия.</p>
+  <section class="facts" aria-labelledby="facts-title">
+    <h2 id="facts-title">Всё остаётся у&nbsp;вас</h2>
+    <dl>
+      <div><dt>Аккаунт</dt><dd>Не нужен. Ник и аватар можно выбрать для себя, они остаются на устройстве.</dd></div>
+      <div><dt>API-ключ и квота</dt><dd>Не нужны. Поиск идёт через открытые источники Piped, Invidious и InnerTube.</dd></div>
+      <div><dt>YouTube</dt><dd>По желанию: войдите в отдельном окне, и Zentro перенесёт рекомендации, подписки и плейлисты. Способ неофициальный и может перестать работать.</dd></div>
+      <div><dt>Телеметрия</dt><dd>Её нет, как и аналитики.</dd></div>
+      <div><dt>Библиотека</dt><dd>База SQLite на вашем устройстве.</dd></div>
+      <div><dt>Резервная копия</dt><dd>Обычный JSON-файл, который вы храните сами.</dd></div>
+      <div><dt>Исходный код</dt><dd>Открыт под лицензией GPL-3.0.</dd></div>
+    </dl>
+  </section>
+
+  <section class="download" id="download">
+    <div class="download-main">
+      <h2>Скачать Zentro</h2>
+      <p class="section-sub" id="download-version">Загружаем сведения о версии…</p>
+
+      <article class="platform" id="card-windows">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg>
+        <div><h3>Windows 10/11 x64</h3><p data-meta="windows">Установщик или портативная версия.</p></div>
         <div class="platform-actions">
-          <a class="btn btn-primary" id="btn-windows-setup" href="#" data-asset="windowsSetup">Установщик (.exe)</a>
-          <a class="btn btn-ghost" id="btn-windows-portable" href="#" data-asset="windowsPortable">Портативная (.zip)</a>
+          <a class="btn btn-dark" id="btn-windows-setup" href="#" data-asset="windowsSetup"><span class="btn-label">Установщик (.exe)</span></a>
+          <a class="btn btn-line" id="btn-windows-portable" href="#" data-asset="windowsPortable"><span class="btn-label">Портативная (.zip)</span></a>
         </div>
         <p class="asset-note" data-note="windows" hidden>Сборка ещё не опубликована в Releases.</p>
       </article>
 
-      <article class="platform-card reveal" id="card-android">
-        <div class="platform-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M6 3.2v18l14.5-9z"/></svg>
-        </div>
-        <h3>Android 10+</h3>
-        <p class="platform-meta" data-meta="android">APK для установки на телефон или планшет.</p>
+      <article class="platform" id="card-android">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 7.6 5.6 4.8a.6.6 0 0 1 1-.6l1.7 2.9a9.3 9.3 0 0 1 7.4 0l1.7-2.9a.6.6 0 0 1 1 .6l-1.6 2.8A8.6 8.6 0 0 1 21 14.6H3a8.6 8.6 0 0 1 4.2-7ZM8 11.9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM3 16h18v2.6a1.4 1.4 0 0 1-1.4 1.4H4.4A1.4 1.4 0 0 1 3 18.6Z"/></svg>
+        <div><h3>Android 10 и новее</h3><p data-meta="android">APK для телефона или планшета.</p></div>
         <div class="platform-actions">
-          <a class="btn btn-primary" id="btn-android-apk" href="#" data-asset="android">Скачать APK</a>
+          <a class="btn btn-dark" id="btn-android-apk" href="#" data-asset="android"><span class="btn-label">Скачать APK</span></a>
         </div>
         <p class="asset-note" data-note="android" hidden>Сборка ещё не опубликована в Releases.</p>
       </article>
     </div>
 
-    <div class="install-qr reveal">
-      <div class="install-qr-text">
-        <h3>Установить с телефона</h3>
-        <p>Наведите камеру на QR-код — откроется эта страница загрузки, и сайт сам подсветит вариант под ваше устройство.</p>
+    <div class="download-side" data-zetti-area>
+      <div class="perch perch-download" data-perch="download"></div>
+      <div class="install-qr">
+        <div class="install-qr-box" id="install-qr" role="img" aria-label="QR-код страницы загрузки Zentro"></div>
+        <p><b>Установить на телефон</b>Наведите камеру на код, откроется эта страница.</p>
       </div>
-      <div class="install-qr-box" id="install-qr" role="img" aria-label="QR-код страницы загрузки Zentro"></div>
     </div>
   </section>
 </main>
 
 <footer class="site-footer">
-  <div class="footer-brand">
-    <img src="assets/logo-symbol.png" alt="" width="22" height="22">
-    <span>ZENTRO</span>
-  </div>
-  <p>Zentro — независимый локальный клиент. Не аффилирован с Google и YouTube. Распространяется под GPL-3.0.</p>
+  <div class="footer-brand"><img src="assets/logo-symbol.png" alt="" width="22" height="22"><span>Zentro</span></div>
+  <p>Независимый локальный клиент. Не связан с Google и YouTube. Распространяется под GPL-3.0.<br>На снимке приложения открытые фильмы Blender Studio, <a href="https://creativecommons.org/licenses/by/4.0/deed.ru" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
   <nav aria-label="Прочее">
     <a id="footer-github" href="#" target="_blank" rel="noopener">GitHub</a>
     <a href="#features">Возможности</a>
@@ -195,7 +323,8 @@
   </nav>
 </footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="app.js"></script>
+<script>applyLanguage();</script>
+<script src="app.js?v=5" defer></script>
+<script src="zetti-site.js?v=5" type="module"></script>
 </body>
 </html>

@@ -9,22 +9,21 @@
 <meta property="og:description" content="Открыть видео в Zentro.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="assets/appicon-256.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
+<link rel="preload" href="assets/fonts/WixMadeforDisplay.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=5">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
+<script src="i18n.js?v=5"></script>
 </head>
 <body>
 <main class="share-wrap">
   <a class="share-brand" href="./">
     <img src="assets/logo-symbol.png" alt="" width="26" height="26">
-    <span>ZENTRO</span>
+    <span>Zentro</span>
   </a>
 
-  <div class="share-zetti zetti-bob">
-    <img class="hat-cap" src="assets/zetti-cap.png" alt="Zetti — маскот Zentro" width="96" height="96">
-    <img class="hat-beanie" src="assets/zetti-beanie.png" alt="Zetti — маскот Zentro" width="96" height="96">
+  <div class="share-zetti">
+    <img id="share-zetti" src="assets/zetti/zetti-beanie.webp" alt="Zetti — маскот Zentro" width="512" height="512">
+    <script>if (document.documentElement.dataset.zettiSeason === 'cap') document.getElementById('share-zetti').src = 'assets/zetti/zetti-cap.webp';</script>
   </div>
 
   <div class="share-card" id="share-card">
@@ -43,7 +42,12 @@
     Если приложения нет, кнопка выше предложит установить его — видео по этой
     ссылке откроется в Zentro после установки.
   </p>
+  <div class="lang" role="group" aria-label="Язык">
+    <button type="button" value="ru" lang="ru" aria-label="Русский">RU</button>
+    <button type="button" value="en" lang="en" aria-label="English">EN</button>
+  </div>
 </main>
-<script src="share.js"></script>
+<script>applyLanguage();</script>
+<script src="share.js?v=3"></script>
 </body>
 </html>

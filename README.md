@@ -29,10 +29,13 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/windows-home.png" width="47%" alt="Zentro на Windows">
-  <img src="docs/screenshots/android-watch.png" width="24%" alt="Zentro на Android">
-  <img src="docs/screenshots/android-share.png" width="24%" alt="Zentro Share с QR-кодом">
+  <img src="docs/screenshots/windows-home.png" width="74%" alt="Главная страница Zentro 1.4.0 на Windows">
+  <img src="docs/screenshots/android-home.png" width="21%" alt="Главная страница Zentro 1.4.0 на Android">
 </p>
+<p align="center">
+  <img src="docs/screenshots/windows-watch.png" width="96%" alt="Просмотр видео в Zentro 1.4.0 на Windows">
+</p>
+<p align="center"><sub>На снимках открытые фильмы <a href="https://studio.blender.org/films/">Blender Studio</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.ru">CC BY 4.0</a>.</sub></p>
 
 ---
 

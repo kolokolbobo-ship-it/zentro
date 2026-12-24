@@ -1,0 +1,7 @@
+{
+  "name": "zentro-site-3d",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build.mjs" },
+  "dependencies": { "esbuild": "^0.28.2", "subset-font": "^2.4.0", "three": "^0.187.0" }
+}

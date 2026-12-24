@@ -26,22 +26,22 @@
   }
 
   if (!valid) {
-    if (titleEl) titleEl.textContent = 'Некорректная ссылка';
-    setStatus('В ссылке нет идентификатора видео. Откройте ссылку ещё раз или выберите видео в приложении.', true);
+    if (titleEl) titleEl.textContent = t('Некорректная ссылка');
+    setStatus(t('В ссылке нет идентификатора видео. Откройте ссылку ещё раз или выберите видео в приложении.'), true);
     if (openBtn) openBtn.style.display = 'none';
     if (copyBtn) copyBtn.style.display = 'none';
     return;
   }
 
   var appUrl = 'zentro://watch/' + id;
-  if (titleEl) titleEl.textContent = 'Открываем в Zentro…';
+  if (titleEl) titleEl.textContent = t('Открываем в Zentro…');
   if (openBtn) openBtn.setAttribute('href', appUrl);
 
   if (copyBtn) {
     copyBtn.addEventListener('click', function (e) {
       e.preventDefault();
       var link = window.location.href;
-      function done() { setStatus('Ссылка скопирована.'); }
+      function done() { setStatus(t('Ссылка скопирована.')); }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(link).then(done, function () { setStatus(link); });
       } else {
@@ -67,7 +67,7 @@
 
   // Try the installed app once, shortly after load. Browsers without a
   // registered handler simply stay on this page.
-  setStatus('Если Zentro установлен, видео откроется в приложении автоматически.');
+  setStatus(t('Если Zentro установлен, видео откроется в приложении автоматически.'));
   window.setTimeout(function () {
     try { window.location.href = appUrl; } catch (e) { /* keep the fallback UI */ }
   }, 900);
