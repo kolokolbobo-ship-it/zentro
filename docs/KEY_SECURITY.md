@@ -1,7 +1,10 @@
+> Historical: the app no longer uses an API key of its own. Secrets of the
+> optional account server (Google client secret, SMTP password, master key)
+> exist only in that server's environment. See [ACCOUNT.md](ACCOUNT.md).
+
 # API key model (client-only, no backend)
 
-Zentro has no server, proxy, or cloud infrastructure. Windows and Android call
-the YouTube Data API directly.
+Windows and Android call the YouTube Data API directly.
 
 ## Where the key lives
 

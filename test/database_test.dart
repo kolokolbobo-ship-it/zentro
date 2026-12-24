@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -68,11 +69,13 @@ void main() {
     await database.library.toggleFavorite(video);
     await database.videos.recordWatchStart(video, position: const Duration(seconds: 30));
     await database.settings.set('ui.theme', 'dark');
+    await database.settings.set('youtube.transfer', '{"connected":true}');
 
     final String backup = await BackupService(database).exportJson();
     final Map<String, dynamic> json = jsonDecode(backup) as Map<String, dynamic>;
     expect(json['app'], 'zentro');
     expect(json['settings'], containsPair('ui.theme', 'dark'));
+    expect(json['settings'], isNot(contains('youtube.transfer')), reason: 'the sign-in stays on its device');
     expect(backup, isNot(contains('api')));
 
     await database.db.delete('playlist_items');
@@ -80,6 +83,7 @@ void main() {
     await database.db.delete('favorites');
     await database.db.delete('videos');
     await database.db.delete('settings');
+    await database.settings.set('youtube.transfer', 'of this device');
 
     await BackupService(database).importJson(backup);
 
@@ -89,6 +93,7 @@ void main() {
     expect(restored?.title, 'Saved video');
     expect(restored?.duration, const Duration(minutes: 3));
     expect(await database.settings.get('ui.theme'), 'dark');
+    expect(await database.settings.get('youtube.transfer'), 'of this device');
   });
 
   test('typed settings round trip and default when unset', () async {
@@ -130,5 +135,27 @@ void main() {
       throwsA(isA<AppFailure>()),
     );
     await expectLater(service.importJson('not json'), throwsA(isA<AppFailure>()));
+  });
+
+  test('a library from before accounts is kept when the app is updated', () async {
+    final Directory folder = Directory.systemTemp.createTempSync('zentro_upgrade_test');
+    final String path = '${folder.path}/zentro.db';
+    Future<AppDatabase> open() => AppDatabase.open(path: path, factory: databaseFactoryFfi);
+    Future<List<Map<String, Object?>>> schema(AppDatabase d) => d.db.rawQuery(
+      "SELECT name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name",
+    );
+
+    // Version 4 only added this table to version 3.
+    AppDatabase old = await open();
+    await old.library.createPlaylist(name: 'Mine');
+    await old.db.execute('DROP TABLE account_state');
+    await old.db.execute('PRAGMA user_version = 3');
+    await old.close();
+
+    old = await open();
+    expect(await schema(old), await schema(database));
+    expect((await old.library.playlists()).map((LocalPlaylist p) => p.name), contains('Mine'));
+    await old.close();
+    folder.deleteSync(recursive: true);
   });
 }

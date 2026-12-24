@@ -15,19 +15,17 @@ FontWeight _weight(int value) {
   return FontWeight.w900;
 }
 
+/// Wix Madefor in its two cuts: Display for headings, Text for everything that
+/// is read. Both have Cyrillic, so a Russian heading looks like an English one.
 TextStyle zText({
   required double size,
   int weight = 400,
   double? height,
   double spacing = 0,
   Color? color,
-  String family = 'Manrope',
 }) {
   return TextStyle(
-    fontFamily: family,
-    // Sora has Latin letters only; Cyrillic headings use the body font instead
-    // of whatever the system would pick.
-    fontFamilyFallback: family == 'Manrope' ? null : const <String>['Manrope'],
+    fontFamily: size >= 20 ? 'Wix Madefor Display' : 'Wix Madefor Text',
     fontSize: size,
     height: height,
     letterSpacing: spacing,
@@ -39,21 +37,21 @@ TextStyle zText({
 
 TextTheme zTextTheme(ZScheme c) {
   return TextTheme(
-    displayLarge: zText(size: 56, weight: 700, height: 1.04, spacing: -1.8, color: c.text, family: 'Sora'),
-    displayMedium: zText(size: 44, weight: 700, height: 1.06, spacing: -1.3, color: c.text, family: 'Sora'),
-    displaySmall: zText(size: 34, weight: 600, height: 1.1, spacing: -0.8, color: c.text, family: 'Sora'),
-    headlineLarge: zText(size: 30, weight: 600, height: 1.15, spacing: -0.6, color: c.text, family: 'Sora'),
-    headlineMedium: zText(size: 26, weight: 600, height: 1.2, spacing: -0.4, color: c.text, family: 'Sora'),
-    headlineSmall: zText(size: 22, weight: 600, height: 1.25, spacing: -0.2, color: c.text, family: 'Sora'),
-    titleLarge: zText(size: 20, weight: 600, height: 1.3, spacing: -0.2, color: c.text),
-    titleMedium: zText(size: 16, weight: 600, height: 1.35, spacing: -0.1, color: c.text),
+    displayLarge: zText(size: 56, weight: 800, height: 1.04, spacing: -2.0, color: c.text),
+    displayMedium: zText(size: 44, weight: 800, height: 1.06, spacing: -1.5, color: c.text),
+    displaySmall: zText(size: 34, weight: 800, height: 1.12, spacing: -1.0, color: c.text),
+    headlineLarge: zText(size: 30, weight: 800, height: 1.16, spacing: -0.8, color: c.text),
+    headlineMedium: zText(size: 26, weight: 800, height: 1.2, spacing: -0.6, color: c.text),
+    headlineSmall: zText(size: 22, weight: 800, height: 1.24, spacing: -0.4, color: c.text),
+    titleLarge: zText(size: 20, weight: 800, height: 1.28, spacing: -0.4, color: c.text),
+    titleMedium: zText(size: 17, weight: 600, height: 1.35, spacing: -0.1, color: c.text),
     titleSmall: zText(size: 14, weight: 600, height: 1.35, color: c.text),
     bodyLarge: zText(size: 16, weight: 400, height: 1.55, color: c.text),
     bodyMedium: zText(size: 14, weight: 400, height: 1.5, color: c.text),
-    bodySmall: zText(size: 12.5, weight: 400, height: 1.45, color: c.textSecondary),
+    bodySmall: zText(size: 13, weight: 400, height: 1.45, color: c.textSecondary),
     labelLarge: zText(size: 14, weight: 600, height: 1.2, spacing: 0.1, color: c.text),
     labelMedium: zText(size: 12, weight: 600, height: 1.2, spacing: 0.2, color: c.text),
-    labelSmall: zText(size: 10.5, weight: 700, height: 1.2, spacing: 1.2, color: c.textSecondary),
+    labelSmall: zText(size: 11, weight: 600, height: 1.2, color: c.textSecondary),
   );
 }
 
@@ -101,7 +99,7 @@ ThemeData buildZTheme(Brightness brightness) {
     colorScheme: scheme,
     scaffoldBackgroundColor: c.bg,
     canvasColor: c.bg,
-    fontFamily: 'Manrope',
+    fontFamily: 'Wix Madefor Text',
     textTheme: textTheme,
     extensions: <ThemeExtension<dynamic>>[c],
     visualDensity: VisualDensity.standard,
@@ -141,7 +139,7 @@ ThemeData buildZTheme(Brightness brightness) {
         disabledForegroundColor: c.textMuted,
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.pill)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.md)),
         textStyle: zText(size: 14, weight: 700, color: Colors.white),
         elevation: 0,
       ),
@@ -152,7 +150,7 @@ ThemeData buildZTheme(Brightness brightness) {
         minimumSize: const Size(0, 44),
         padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
         side: BorderSide(color: c.borderStrong),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.pill)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.md)),
         textStyle: zText(size: 14, weight: 600, color: c.text),
       ),
     ),
@@ -170,7 +168,7 @@ ThemeData buildZTheme(Brightness brightness) {
         foregroundColor: c.textSecondary,
         highlightColor: c.accentSoft,
         minimumSize: const Size(40, 40),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.pill)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.md)),
       ),
     ),
     inputDecorationTheme: InputDecorationThemeData(
@@ -204,13 +202,13 @@ ThemeData buildZTheme(Brightness brightness) {
     ),
     chipTheme: ChipThemeData(
       backgroundColor: c.surfaceAlt,
-      selectedColor: c.text,
+      selectedColor: c.accent,
       disabledColor: c.surfaceAlt,
       side: BorderSide(color: c.border),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.pill)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.md)),
       padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: 7),
       labelStyle: zText(size: 12.5, weight: 600, color: c.textSecondary),
-      secondaryLabelStyle: zText(size: 12.5, weight: 600, color: c.bg),
+      secondaryLabelStyle: zText(size: 12.5, weight: 600, color: Colors.white),
       showCheckmark: false,
       pressElevation: 0,
       elevation: 0,
@@ -219,7 +217,7 @@ ThemeData buildZTheme(Brightness brightness) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.surfaceRaised,
       contentTextStyle: zText(size: 13.5, weight: 500, color: c.text),
-      actionTextColor: c.accent,
+      actionTextColor: c.accentStrong,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(ZRadius.md),
         side: BorderSide(color: c.border),
@@ -232,7 +230,7 @@ ThemeData buildZTheme(Brightness brightness) {
       surfaceTintColor: Colors.transparent,
       elevation: 24,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZRadius.xl)),
-      titleTextStyle: zText(size: 20, weight: 600, color: c.text, family: 'Sora'),
+      titleTextStyle: zText(size: 20, weight: 700, spacing: -0.4, color: c.text),
       contentTextStyle: zText(size: 14, weight: 400, color: c.textSecondary, height: 1.5),
     ),
     bottomSheetTheme: BottomSheetThemeData(

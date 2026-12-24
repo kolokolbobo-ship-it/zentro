@@ -6,22 +6,35 @@ import 'package:material_ui/material_ui.dart';
 import '../features/channel/channel_screen.dart';
 import '../features/home/home_screen.dart';
 import '../core/l10n/app_strings.dart';
+import '../core/share_links.dart';
 import '../features/library/library_screen.dart';
 import '../features/library/local_playlist_screen.dart';
 import '../features/library/playlist_screen.dart';
+import '../features/profile/welcome_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/interests_screen.dart';
-import '../features/transfer/takeout_import_screen.dart';
-import '../features/transfer/zentro_code_screen.dart';
+import '../features/transfer/youtube_transfer_screen.dart';
 import '../features/video/video_screen.dart';
+import 'profile_controller.dart';
 import 'shell.dart';
 
 final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
+  final ValueNotifier<bool> gate = ValueNotifier<bool>(false);
+  ref.listen<bool>(
+    profileProvider.select((ProfileState s) => s.welcome),
+    (bool? _, bool next) => gate.value = next,
+    fireImmediately: true,
+  );
   final GoRouter router = GoRouter(
     initialLocation: '/home',
     debugLogDiagnostics: kDebugMode,
-    redirect: (BuildContext context, GoRouterState state) => deepLinkTarget(state.uri),
+    redirect: (BuildContext context, GoRouterState state) {
+      final bool welcome = ref.read(profileProvider).welcome;
+      if (welcome != (state.uri.path == '/welcome')) return welcome ? '/welcome' : '/home';
+      return deepLinkTarget(state.uri);
+    },
+    refreshListenable: gate,
     errorBuilder: (BuildContext context, GoRouterState state) => _RouteError(state: state),
     routes: <RouteBase>[
       StatefulShellRoute.indexedStack(
@@ -93,12 +106,13 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
             LocalPlaylistScreen(playlistId: state.pathParameters['id'] ?? ''),
       ),
       GoRoute(
-        path: '/import-youtube',
-        builder: (BuildContext context, GoRouterState state) => const TakeoutImportScreen(),
+        path: '/youtube-transfer',
+        builder: (BuildContext context, GoRouterState state) => const YouTubeTransferScreen(),
       ),
       GoRoute(
-        path: '/zentro-code',
-        builder: (BuildContext context, GoRouterState state) => const ZentroCodeScreen(),
+        path: '/welcome',
+        pageBuilder: (BuildContext context, GoRouterState state) =>
+            const NoTransitionPage<void>(child: WelcomeScreen()),
       ),
       GoRoute(
         path: '/interests',
@@ -109,6 +123,7 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
 
   ref.onDispose(() {
     router.dispose();
+    gate.dispose();
   });
 
   return router;
@@ -121,8 +136,30 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
 /// - `https://zentro.com/watch?v=<id>` arrives with path=`/watch`, query `v`
 /// Both must become `/watch/<id>` (likewise channel/playlist).
 String? deepLinkTarget(Uri uri) {
+  final String? target = _linkTarget(uri);
+  // A made-up id must not walk into other addresses or folders.
+  return target == null || target == '/home' || isMediaId(target.split('/').skip(2).join('/')) ? target : '/home';
+}
+
+/// Shows what a link from outside points to, with the page the person was on
+/// under it. A video takes the place of the one before it.
+void openLink(GoRouter router, Uri uri) {
+  final String? target = deepLinkTarget(uri);
+  final String now = router.state.uri.path;
+  if (target == null || target == '/home' || target == now) return;
+  if (target.startsWith('/watch/') && now.startsWith('/watch/')) {
+    router.pushReplacement(target);
+  } else {
+    router.push(target);
+  }
+}
+
+String? _linkTarget(Uri uri) {
   const Set<String> kinds = <String>{'watch', 'channel', 'playlist'};
   // zentro://watch/<id> form
+  // The browser's answer to a sign-in that this process did not start: its
+  // secret is gone, so there is nothing to finish.
+  if (uri.scheme == 'zentro' && uri.host == 'auth') return '/home';
   if (uri.scheme == 'zentro' && kinds.contains(uri.host)) {
     final List<String> segments = uri.pathSegments.where((String s) => s.isNotEmpty).toList();
     if (segments.isNotEmpty) {

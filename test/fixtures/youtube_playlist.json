@@ -1,0 +1,714 @@
+{
+ "responseContext": {
+  "serviceTrackingParams": [
+   {
+    "params": [
+     {},
+     {},
+     {},
+     {},
+     {}
+    ]
+   },
+   {
+    "params": [
+     {},
+     {},
+     {}
+    ]
+   },
+   {
+    "params": [
+     {},
+     {},
+     {},
+     {}
+    ]
+   },
+   {
+    "params": [
+     {}
+    ]
+   },
+   {
+    "params": [
+     {},
+     {}
+    ]
+   }
+  ],
+  "mainAppWebResponseContext": {
+   "loggedOut": true
+  }
+ },
+ "contents": {
+  "twoColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "itemSectionRenderer": {
+           "contents": [
+            {
+             "lockupViewModel": {
+              "contentImage": {
+               "thumbnailViewModel": {
+                "image": {
+                 "sources": [
+                  {},
+                  {},
+                  {},
+                  {}
+                 ]
+                },
+                "overlays": [
+                 {
+                  "thumbnailBottomOverlayViewModel": {
+                   "badges": [
+                    {
+                     "thumbnailBadgeViewModel": {
+                      "icon": {
+                       "sources": [
+                        {}
+                       ]
+                      },
+                      "text": "3:55",
+                      "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT"
+                     }
+                    }
+                   ]
+                  }
+                 },
+                 {}
+                ]
+               }
+              },
+              "metadata": {
+               "lockupMetadataViewModel": {
+                "title": {
+                 "content": "BELLAKEO (Video Oficial) - Peso Pluma, Anitta"
+                },
+                "image": {
+                 "decoratedAvatarViewModel": {
+                  "avatar": {
+                   "avatarViewModel": {
+                    "image": {
+                     "sources": [
+                      {}
+                     ]
+                    }
+                   }
+                  },
+                  "rendererContext": {
+                   "commandContext": {
+                    "onTap": {
+                     "innertubeCommand": {
+                      "browseEndpoint": {
+                       "browseId": "UCzrM_068Odho89mTRrrxqbA"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                },
+                "metadata": {
+                 "contentMetadataViewModel": {
+                  "metadataRows": [
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "Peso Pluma",
+                       "commandRuns": [
+                        {
+                         "onTap": {
+                          "innertubeCommand": {
+                           "browseEndpoint": {
+                            "browseId": "UCzrM_068Odho89mTRrrxqbA"
+                           }
+                          }
+                         }
+                        }
+                       ]
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "790M views"
+                      }
+                     },
+                     {
+                      "text": {
+                       "content": "3 years ago"
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                }
+               }
+              },
+              "contentId": "fOT0BUpITw8",
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "rendererContext": {
+               "commandContext": {
+                "onTap": {
+                 "innertubeCommand": {
+                  "watchEndpoint": {
+                   "videoId": "fOT0BUpITw8",
+                   "playlistId": "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "lockupViewModel": {
+              "contentImage": {
+               "thumbnailViewModel": {
+                "image": {
+                 "sources": [
+                  {},
+                  {},
+                  {},
+                  {}
+                 ]
+                },
+                "overlays": [
+                 {
+                  "thumbnailBottomOverlayViewModel": {
+                   "badges": [
+                    {
+                     "thumbnailBadgeViewModel": {
+                      "icon": {
+                       "sources": [
+                        {}
+                       ]
+                      },
+                      "text": "10:50",
+                      "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT"
+                     }
+                    }
+                   ]
+                  }
+                 },
+                 {}
+                ]
+               }
+              },
+              "metadata": {
+               "lockupMetadataViewModel": {
+                "title": {
+                 "content": "Arcángel - FN8 ( Video Lyric )"
+                },
+                "image": {
+                 "decoratedAvatarViewModel": {
+                  "avatar": {
+                   "avatarViewModel": {
+                    "image": {
+                     "sources": [
+                      {}
+                     ]
+                    }
+                   }
+                  },
+                  "rendererContext": {
+                   "commandContext": {
+                    "onTap": {
+                     "innertubeCommand": {
+                      "browseEndpoint": {
+                       "browseId": "UCu4bj03KW4CwAsYtHSwMEsQ"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                },
+                "metadata": {
+                 "contentMetadataViewModel": {
+                  "metadataRows": [
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "Arcangel",
+                       "commandRuns": [
+                        {
+                         "onTap": {
+                          "innertubeCommand": {
+                           "browseEndpoint": {
+                            "browseId": "UCu4bj03KW4CwAsYtHSwMEsQ"
+                           }
+                          }
+                         }
+                        }
+                       ]
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "32M views"
+                      }
+                     },
+                     {
+                      "text": {
+                       "content": "3 years ago"
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                }
+               }
+              },
+              "contentId": "NFvDHYMzj9U",
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "rendererContext": {
+               "commandContext": {
+                "onTap": {
+                 "innertubeCommand": {
+                  "watchEndpoint": {
+                   "videoId": "NFvDHYMzj9U",
+                   "playlistId": "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "lockupViewModel": {
+              "contentImage": {
+               "thumbnailViewModel": {
+                "image": {
+                 "sources": [
+                  {},
+                  {},
+                  {},
+                  {}
+                 ]
+                },
+                "overlays": [
+                 {
+                  "thumbnailBottomOverlayViewModel": {
+                   "badges": [
+                    {
+                     "thumbnailBadgeViewModel": {
+                      "icon": {
+                       "sources": [
+                        {}
+                       ]
+                      },
+                      "text": "3:55",
+                      "badgeStyle": "THUMBNAIL_OVERLAY_BADGE_STYLE_DEFAULT"
+                     }
+                    }
+                   ]
+                  }
+                 },
+                 {}
+                ]
+               }
+              },
+              "metadata": {
+               "lockupMetadataViewModel": {
+                "title": {
+                 "content": "Becky G - POR EL CONTRARIO (Performance Video) ft. Ángela Aguilar, Leonardo Aguilar"
+                },
+                "image": {
+                 "decoratedAvatarViewModel": {
+                  "avatar": {
+                   "avatarViewModel": {
+                    "image": {
+                     "sources": [
+                      {}
+                     ]
+                    }
+                   }
+                  },
+                  "rendererContext": {
+                   "commandContext": {
+                    "onTap": {
+                     "innertubeCommand": {
+                      "browseEndpoint": {
+                       "browseId": "UCgtNC51EUSgcZ6kKyVoPxKA"
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                },
+                "metadata": {
+                 "contentMetadataViewModel": {
+                  "metadataRows": [
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "Becky G",
+                       "commandRuns": [
+                        {
+                         "onTap": {
+                          "innertubeCommand": {
+                           "browseEndpoint": {
+                            "browseId": "UCgtNC51EUSgcZ6kKyVoPxKA"
+                           }
+                          }
+                         }
+                        }
+                       ]
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "metadataParts": [
+                     {
+                      "text": {
+                       "content": "823M views"
+                      }
+                     },
+                     {
+                      "text": {
+                       "content": "3 years ago"
+                      }
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                }
+               }
+              },
+              "contentId": "8c7KOGxeY3w",
+              "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+              "rendererContext": {
+               "commandContext": {
+                "onTap": {
+                 "innertubeCommand": {
+                  "watchEndpoint": {
+                   "videoId": "8c7KOGxeY3w",
+                   "playlistId": "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "continuationItemViewModel": {
+              "continuationCommand": {
+               "innertubeCommand": {
+                "continuationCommand": {
+                 "token": "4qmFsgKBARIkVkxQTEZncXVMbkw1OWFsQ2xfMlRRdk9pRDVWZ20xaENhR1NJGjRDQUY2SGxCVU9rTkhVV2xGUlZrMVVXdGFRazFVWXpOT1JFazFUWHBSZVU5RVdRJTNEJTNEmgIiUExGZ3F1TG5MNTlhbENsXzJUUXZPaUQ1VmdtMWhDYUdTSQ%3D%3D"
+                }
+               }
+              }
+             }
+            }
+           ]
+          }
+         },
+         {
+          "continuationItemViewModel": {
+           "continuationCommand": {
+            "innertubeCommand": {
+             "continuationCommand": {
+              "token": "4qmFsgJbEiRWTFBMRmdxdUxuTDU5YWxDbF8yVFF2T2lENVZnbTFoQ2FHU0kaDGtnRURDT01JNEFzQpoCJFZMUExGZ3F1TG5MNTlhbENsXzJUUXZPaUQ1VmdtMWhDYUdTSQ%3D%3D"
+             }
+            }
+           }
+          }
+         }
+        ],
+        "sectionListLayoutConfiguration": {
+         "layoutConfiguration": {
+          "responsiveContainerConfiguration": {
+           "responsiveMap": [
+            {},
+            {},
+            {}
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "header": {
+  "pageHeaderRenderer": {
+   "content": {
+    "pageHeaderViewModel": {
+     "title": {
+      "dynamicTextViewModel": {
+       "text": {
+        "content": "Popular Music Videos"
+       }
+      }
+     },
+     "metadata": {
+      "contentMetadataViewModel": {
+       "metadataRows": [
+        {
+         "metadataParts": [
+          {
+           "avatarStack": {
+            "avatarStackViewModel": {
+             "avatars": [
+              {
+               "avatarViewModel": {
+                "image": {
+                 "sources": [
+                  {}
+                 ]
+                }
+               }
+              }
+             ],
+             "text": {
+              "content": "by Music",
+              "commandRuns": [
+               {
+                "onTap": {
+                 "innertubeCommand": {
+                  "browseEndpoint": {
+                   "browseId": "UC-9-kyTW8ZkZNDHQJ6FgpwQ"
+                  }
+                 }
+                }
+               }
+              ]
+             },
+             "rendererContext": {
+              "commandContext": {
+               "onTap": {
+                "innertubeCommand": {
+                 "browseEndpoint": {
+                  "browseId": "UC-9-kyTW8ZkZNDHQJ6FgpwQ"
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        },
+        {
+         "metadataParts": [
+          {
+           "text": {
+            "content": "Playlist"
+           }
+          },
+          {
+           "text": {
+            "content": "182 videos"
+           }
+          },
+          {
+           "text": {
+            "content": "1,045,684,841 views"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "actions": {
+      "flexibleActionsViewModel": {
+       "actionsRows": [
+        {
+         "actions": [
+          {
+           "buttonViewModel": {
+            "onTap": {
+             "innertubeCommand": {
+              "watchEndpoint": {
+               "videoId": "fOT0BUpITw8",
+               "playlistId": "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+              }
+             }
+            },
+            "style": "BUTTON_VIEW_MODEL_STYLE_OVERLAY"
+           }
+          },
+          {
+           "toggleButtonViewModel": {
+            "defaultButtonViewModel": {
+             "buttonViewModel": {
+              "onTap": {
+               "innertubeCommand": {
+                "modalEndpoint": {
+                 "modal": {
+                  "modalWithTitleAndButtonRenderer": {
+                   "title": {
+                    "simpleText": "Want to save this playlist?"
+                   },
+                   "content": {
+                    "simpleText": "Sign in to save this playlist."
+                   },
+                   "button": {
+                    "buttonRenderer": {
+                     "style": "STYLE_MONO_FILLED",
+                     "text": {
+                      "simpleText": "Sign in"
+                     },
+                     "navigationEndpoint": {
+                      "signInEndpoint": {
+                       "nextEndpoint": {
+                        "browseEndpoint": {
+                         "browseId": "VLPLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              },
+              "style": "BUTTON_VIEW_MODEL_STYLE_OVERLAY"
+             }
+            },
+            "toggledButtonViewModel": {
+             "buttonViewModel": {
+              "style": "BUTTON_VIEW_MODEL_STYLE_OVERLAY"
+             }
+            }
+           }
+          },
+          {
+           "buttonViewModel": {
+            "onTap": {
+             "innertubeCommand": {
+              "shareEntityServiceEndpoint": {
+               "commands": [
+                {}
+               ]
+              }
+             }
+            },
+            "style": "BUTTON_VIEW_MODEL_STYLE_OVERLAY"
+           }
+          },
+          {
+           "buttonViewModel": {
+            "onTap": {
+             "innertubeCommand": {
+              "showSheetCommand": {
+               "panelLoadingStrategy": {
+                "inlineContent": {
+                 "sheetViewModel": {
+                  "content": {
+                   "listViewModel": {
+                    "listItems": [
+                     {
+                      "listItemViewModel": {
+                       "title": {
+                        "content": "Shuffle"
+                       },
+                       "leadingImage": {
+                        "sources": [
+                         {}
+                        ]
+                       },
+                       "rendererContext": {
+                        "commandContext": {
+                         "onTap": {
+                          "innertubeCommand": {
+                           "watchEndpoint": {
+                            "videoId": "ZInuZ9Ae3-4",
+                            "playlistId": "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    ]
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            "style": "BUTTON_VIEW_MODEL_STYLE_OVERLAY"
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "heroImage": {
+      "contentPreviewImageViewModel": {
+       "image": {
+        "sources": [
+         {},
+         {},
+         {},
+         {}
+        ]
+       },
+       "style": "CONTENT_PREVIEW_IMAGE_STYLE_HORIZONTAL_RECTANGLE_16_BY_9",
+       "overlays": [
+        {}
+       ]
+      }
+     },
+     "background": {
+      "cinematicContainerViewModel": {
+       "backgroundImageConfig": {
+        "image": {
+         "sources": [
+          {},
+          {},
+          {},
+          {}
+         ]
+        }
+       },
+       "gradientColorConfig": [
+        {},
+        {},
+        {}
+       ]
+      }
+     }
+    }
+   }
+  }
+ }
+}

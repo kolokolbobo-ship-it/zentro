@@ -29,7 +29,7 @@ class AppDatabase {
   late final DownloadDao downloads = DownloadDao(db);
   late final InterestDao interests = InterestDao(db);
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 6;
   static const String fileName = 'zentro.db';
 
   static bool _ffiInitialized = false;
@@ -190,6 +190,7 @@ class AppDatabase {
       batch.execute(sql);
     }
     batch.execute(_interestSeedsSql);
+    batch.execute(_notesSql);
 
     final int now = DateTime.now().millisecondsSinceEpoch;
     batch.insert('playlists', <String, Object?>{
@@ -255,7 +256,7 @@ class AppDatabase {
   ];
 
   /// Added in schema v3: interests that did not come from watching inside
-  /// Zentro on this device (a YouTube import or a Zentro Code). They are a
+  /// Zentro on this device (a YouTube import). They are a
   /// starting point for recommendations and fade as local activity grows.
   static const String _interestSeedsSql = '''
       CREATE TABLE IF NOT EXISTS interest_seeds (
@@ -267,6 +268,15 @@ class AppDatabase {
         signals INTEGER NOT NULL DEFAULT 0,
         created_at INTEGER NOT NULL,
         PRIMARY KEY (source, kind, key)
+      )
+    ''';
+
+  /// Added in schema v4 for the accounts Zentro had then. What is left is the
+  /// nickname and picture of the person, see `LocalProfiles`.
+  static const String _notesSql = '''
+      CREATE TABLE IF NOT EXISTS account_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
       )
     ''';
 
@@ -284,6 +294,17 @@ class AppDatabase {
           }
         case 3:
           await db.execute(_interestSeedsSql);
+        case 4:
+          await db.execute(_notesSql);
+        case 5:
+          // Libraries of other accounts; only version 1.3 itself filled them.
+          break;
+        case 6:
+          // Accounts are gone. `stashed_rows` may still hold libraries, so
+          // `LocalProfiles.retireAccounts` drops it once they are moved: a
+          // failure there must not keep the app from opening.
+          await db.execute('DROP TABLE IF EXISTS sync_state');
+          await db.execute('DROP TABLE IF EXISTS youtube_items');
         case 1:
           break;
         default:

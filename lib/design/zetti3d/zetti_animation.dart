@@ -27,7 +27,13 @@ enum ZettiAnimation {
   wave('wave'),
   celebrate('celebrate'),
   football('football'),
-  typing('typing', loop: true);
+  typing('typing', loop: true),
+
+  /// Welcome Setup: greets and opens his arms towards the sign-in choices.
+  welcome('welcome', priority: ZettiPriority.reaction),
+
+  /// Welcome Setup: delighted by the choice, sets off.
+  welcomeChoice('welcome_choice', priority: ZettiPriority.reaction);
 
   const ZettiAnimation(this.clip, {this.loop = false, this.priority = ZettiPriority.mood});
 

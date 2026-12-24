@@ -1,8 +1,9 @@
 import 'package:sqflite/sqflite.dart';
 
-import '../import_control.dart';
+import '../library_import/import_control.dart';
 
-/// Bulk library writes shared by the YouTube import and Zentro Code.
+/// Bulk library writes shared by the YouTube import and the libraries of
+/// former accounts.
 ///
 /// Every method adds to what is there and never takes anything away: an empty
 /// field may be filled in, a later date or a higher count may win, but nothing
@@ -12,13 +13,10 @@ import '../import_control.dart';
 ///
 /// No `ON CONFLICT … DO UPDATE`: Android 10 ships SQLite 3.22, which predates it.
 class LibraryWriter {
-  LibraryWriter(this._db, {required this.cancel, this.onRows});
+  LibraryWriter(this._db, {required this.cancel});
 
   final DatabaseExecutor _db;
   final ImportCancelToken cancel;
-
-  /// Called with the number of rows written since the last call.
-  final void Function(int rows)? onRows;
 
   static const int _batchSize = 400;
 
@@ -29,7 +27,6 @@ class LibraryWriter {
       cancel.throwIfCancelled();
       if (pending == 0) return;
       await batch.commit(noResult: true);
-      onRows?.call(pending);
       batch = _db.batch();
       pending = 0;
     }

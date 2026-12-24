@@ -48,7 +48,7 @@ class PlaybackQuality {
       if ((container ?? '').isNotEmpty) container!.toUpperCase(),
       if ((codec ?? '').isNotEmpty) _codecLabel(codec!),
     ];
-    return parts.join(' · ');
+    return parts.join(', ');
   }
 
   static String _codecLabel(String value) {
@@ -86,7 +86,15 @@ class PlaybackAudioTrack {
   final bool isOriginal;
   final bool isDescriptive;
 
+  /// `ru`, `pt-br`: YouTube's own ids carry a kind as well, as in `ru.3`.
+  String get language => (languageCode ?? '').split('.').first.replaceAll('_', '-').toLowerCase();
 }
+
+/// Setting: whatever the author spoke.
+const String originalAudio = 'original';
+
+/// Setting: the language of the interface.
+const String interfaceAudio = 'interface';
 
 /// A subtitle/caption track. Timestamps come from the source and are rendered
 /// by libmpv, so the same rendering works on Windows and Android.
@@ -142,13 +150,48 @@ class PlaybackSourceResult {
     });
   }
 
-  PlaybackAudioTrack? get defaultAudioTrack {
+  PlaybackAudioTrack? get originalAudioTrack {
     if (audioTracks.isEmpty) return null;
-    for (final PlaybackAudioTrack track in audioTracks) {
-      if (track.isDefault) return track;
-    }
-    return audioTracks.first;
+    return audioTracks.where((PlaybackAudioTrack t) => t.isOriginal && !t.isDescriptive).firstOrNull ??
+        audioTracks.where((PlaybackAudioTrack t) => t.isDefault).firstOrNull ??
+        audioTracks.where((PlaybackAudioTrack t) => !t.isDescriptive).firstOrNull ??
+        audioTracks.first;
   }
+
+  /// The track in [language], or the original when the video has no such
+  /// voice-over. `pt` takes `pt-BR` too, but an exact match goes first.
+  PlaybackAudioTrack? audioTrackFor(String language) => _audioIn(language) ?? originalAudioTrack;
+
+  PlaybackAudioTrack? _audioIn(String language) {
+    final String wanted = language.split('.').first.toLowerCase();
+    if (wanted.isEmpty || wanted == originalAudio) return null;
+    String base(String code) => code.split('-').first;
+    final List<PlaybackAudioTrack> spoken = <PlaybackAudioTrack>[
+      for (final PlaybackAudioTrack t in audioTracks)
+        if (!t.isDescriptive && base(t.language) == base(wanted)) t,
+    ];
+    return spoken.where((PlaybackAudioTrack t) => t.language == wanted).firstOrNull ??
+        spoken.where((PlaybackAudioTrack t) => t.isOriginal).firstOrNull ??
+        spoken.firstOrNull;
+  }
+
+  /// The same choice in this result, which may come from another source:
+  /// sources number the tracks in their own ways.
+  PlaybackAudioTrack? matching(PlaybackAudioTrack chosen) =>
+      audioTracks
+          .where((PlaybackAudioTrack t) => t.id == chosen.id && t.language == chosen.language)
+          .firstOrNull ??
+      audioTracks
+          .where(
+            (PlaybackAudioTrack t) =>
+                chosen.language.isNotEmpty &&
+                t.language == chosen.language &&
+                t.isDescriptive == chosen.isDescriptive,
+          )
+          .firstOrNull;
+
+  /// Whether [track] differs from the sound that comes with the picture.
+  bool isVoiceOver(PlaybackAudioTrack track) => track.id != originalAudioTrack?.id;
 }
 
 /// A single failed source attempt, kept for a useful error message instead of a

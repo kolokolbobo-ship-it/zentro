@@ -16,6 +16,7 @@ class AppSettings {
     this.personalization = true,
     this.backgroundPlayback = true,
     this.zettiSound = true,
+    this.audioLanguage = 'original',
     this.recommendationResetAtMs = 0,
   });
 
@@ -37,6 +38,13 @@ class AppSettings {
   /// Zetti mascot music and sound effects while a video loads.
   final bool zettiSound;
 
+  /// Which voice-over to play where a video has several: `original`,
+  /// `interface` for the language of the app, or a language code.
+  final String audioLanguage;
+
+  /// [audioLanguage] with `interface` resolved.
+  String get spokenLanguage => audioLanguage == 'interface' ? languageCode : audioLanguage;
+
   /// Epoch ms of the last recommendation-profile reset. Signals older than
   /// this are ignored by the recommendation engine.
   final int recommendationResetAtMs;
@@ -51,6 +59,7 @@ class AppSettings {
     bool? personalization,
     bool? backgroundPlayback,
     bool? zettiSound,
+    String? audioLanguage,
     int? recommendationResetAtMs,
   }) {
     return AppSettings(
@@ -63,6 +72,7 @@ class AppSettings {
       personalization: personalization ?? this.personalization,
       backgroundPlayback: backgroundPlayback ?? this.backgroundPlayback,
       zettiSound: zettiSound ?? this.zettiSound,
+      audioLanguage: audioLanguage ?? this.audioLanguage,
       recommendationResetAtMs: recommendationResetAtMs ?? this.recommendationResetAtMs,
     );
   }

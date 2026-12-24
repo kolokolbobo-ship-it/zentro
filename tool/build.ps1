@@ -20,19 +20,20 @@ $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
+$defines = @()
 try {
     switch ($Target) {
         'windows' {
-            & flutter build windows --release
+            & flutter build windows --release @defines
         }
         'apk' {
-            & flutter build apk --release
+            & flutter build apk --release @defines
         }
         'aab' {
-            & flutter build appbundle --release
+            & flutter build appbundle --release @defines
         }
         'run' {
-            & flutter run -d windows
+            & flutter run -d windows @defines
         }
     }
     if ($Target -eq 'windows') {

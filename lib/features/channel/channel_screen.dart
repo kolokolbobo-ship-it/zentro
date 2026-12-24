@@ -392,7 +392,7 @@ class _ChannelHeader extends StatelessWidget {
             if (channel.handle.isNotEmpty) channel.handle,
             if (subscribers.isNotEmpty) subscribers,
             if ((channel.videoCount ?? 0) > 0) videoCountLabel(context.strings, channel.videoCount),
-          ].join('  ·  '),
+          ].join(', '),
           maxLines: narrow ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
@@ -513,16 +513,16 @@ class _TabButton extends StatelessWidget {
         margin: const EdgeInsets.only(top: ZSpace.lg, right: ZSpace.xs),
         padding: const EdgeInsets.symmetric(horizontal: ZSpace.md, vertical: 8),
         decoration: BoxDecoration(
-          color: selected ? c.text : c.surfaceAlt,
+          color: selected ? c.accent : c.surfaceAlt,
           borderRadius: BorderRadius.circular(ZRadius.pill),
-          border: Border.all(color: selected ? c.text : c.border),
+          border: Border.all(color: selected ? c.accent : c.border),
         ),
         child: Text(
           label,
           style: TextStyle(
             fontSize: 12.5,
             fontWeight: FontWeight.w600,
-            color: selected ? c.bg : c.textSecondary,
+            color: selected ? Colors.white : c.textSecondary,
           ),
         ),
       ),

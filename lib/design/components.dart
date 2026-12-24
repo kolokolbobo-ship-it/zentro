@@ -6,7 +6,9 @@ import '../core/failures.dart';
 import '../core/formatters.dart';
 import '../core/l10n/app_strings.dart';
 import '../data/youtube/models.dart';
+import 'logo_paths.dart';
 import 'tokens.dart';
+import 'zetti_portrait.dart';
 
 class ZNetworkImage extends StatelessWidget {
   const ZNetworkImage({
@@ -14,9 +16,15 @@ class ZNetworkImage extends StatelessWidget {
     required this.url,
     this.fit = BoxFit.cover,
     this.borderRadius,
+    this.sharperUrl,
+    this.cacheWidth = 640,
   });
 
   final String url;
+
+  /// A larger picture that may not exist; [url] takes its place then.
+  final String? sharperUrl;
+  final int cacheWidth;
   final BoxFit fit;
   final BorderRadius? borderRadius;
 
@@ -31,13 +39,14 @@ class ZNetworkImage extends StatelessWidget {
     final Widget image = url.trim().isEmpty
         ? errorBox
         : CachedNetworkImage(
-            imageUrl: url,
+            imageUrl: sharperUrl ?? url,
             fit: fit,
             fadeInDuration: const Duration(milliseconds: 160),
             fadeOutDuration: Duration.zero,
-            memCacheWidth: 640,
+            memCacheWidth: cacheWidth,
             placeholder: (BuildContext context, String url) => placeholder,
-            errorWidget: (BuildContext context, String url, Object _) => errorBox,
+            errorWidget: (BuildContext context, String _, Object _) =>
+                sharperUrl == null ? errorBox : ZNetworkImage(url: url, fit: fit, cacheWidth: cacheWidth),
           );
     if (borderRadius == null) return image;
     return ClipRRect(borderRadius: borderRadius!, child: image);
@@ -160,10 +169,9 @@ class _ZVideoCardState extends State<ZVideoCard> {
     final AppStrings strings = context.strings;
     final Video video = widget.video;
     final String meta = <String>[
-      if (video.channelTitle.isNotEmpty) video.channelTitle,
       if (video.viewCount != null) viewLabel(strings, video.viewCount),
       if (video.publishedAt != null) relativeTime(strings, video.publishedAt),
-    ].join('  ·  ');
+    ].join(', ');
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hovering = true),
@@ -177,73 +185,19 @@ class _ZVideoCardState extends State<ZVideoCard> {
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
             ClipRRect(
-              borderRadius: BorderRadius.circular(ZRadius.md),
+              borderRadius: BorderRadius.circular(ZRadius.lg),
               child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: Stack(
                   fit: StackFit.expand,
                   children: <Widget>[
                     ZNetworkImage(url: video.thumbnailUrl),
-                    if (_hovering)
-                      Center(
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Color(0xCC000000),
-                          ),
-                          child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 30),
-                        ),
-                      ),
-                    if (video.isLive)
-                      Positioned(
-                        left: 8,
-                        top: 8,
-                        child: _Badge(
-                          text: strings.live,
-                          background: c.danger,
-                          foreground: Colors.white,
-                        ),
-                      ),
-                    if (video.duration > Duration.zero && !video.isLive)
-                      Positioned(
-                        right: 8,
-                        bottom: 8,
-                        child: _Badge(
-                          text: formatDuration(video.duration),
-                          background: const Color(0xCC000000),
-                          foreground: Colors.white,
-                        ),
-                      ),
-                    if (widget.downloaded)
-                      Positioned(
-                        left: 8,
-                        bottom: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xCC000000),
-                            borderRadius: BorderRadius.circular(5),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              const Icon(Icons.download_done_rounded, size: 11, color: Colors.white),
-                              const SizedBox(width: 3),
-                              Text(
-                                strings.offlineBadge,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                    ZPlayHint(shown: _hovering),
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: ZVideoBadges(video: video, downloaded: widget.downloaded),
+                    ),
                     if (widget.progress != null && widget.progress! > 0)
                       Positioned(
                         left: 0,
@@ -251,9 +205,9 @@ class _ZVideoCardState extends State<ZVideoCard> {
                         bottom: 0,
                         child: LinearProgressIndicator(
                           value: widget.progress!.clamp(0.0, 1.0),
-                          minHeight: 3,
+                          minHeight: 5,
                           backgroundColor: Colors.white24,
-                          valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+                          valueColor: AlwaysStoppedAnimation<Color>(ZScheme.dark.watched),
                         ),
                       ),
                   ],
@@ -272,9 +226,15 @@ class _ZVideoCardState extends State<ZVideoCard> {
                         video.title.isEmpty ? strings.video : video.title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(height: 1.35),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(fontSize: 15.5, height: 1.3),
                       ),
                       const SizedBox(height: 4),
+                      Text(
+                        video.channelTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                       Text(
                         meta,
                         maxLines: 1,
@@ -292,7 +252,7 @@ class _ZVideoCardState extends State<ZVideoCard> {
                       tooltip: strings.more,
                       iconSize: 18,
                       visualDensity: VisualDensity.compact,
-                      icon: const Icon(Icons.more_horiz_rounded),
+                      icon: const Icon(Icons.more_vert_rounded),
                     ),
                   ),
               ],
@@ -302,6 +262,79 @@ class _ZVideoCardState extends State<ZVideoCard> {
       ),
     );
   }
+}
+
+/// A play button over a picture under the mouse.
+class ZPlayHint extends StatelessWidget {
+  const ZPlayHint({super.key, required this.shown, this.size = 44});
+
+  final bool shown;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: AnimatedOpacity(
+      opacity: shown ? 1 : 0,
+      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : ZMotion.fast,
+      child: ColoredBox(
+        color: const Color(0x52000000),
+        child: Center(
+          child: CustomPaint(size: Size(size * 0.9, size), painter: const _PlayPainter()),
+        ),
+      ),
+    ),
+  );
+}
+
+class _PlayPainter extends CustomPainter {
+  const _PlayPainter();
+
+  static final Path _shape = zentroPlayPath();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.height / 100);
+    canvas.drawPath(_shape, Paint()..color = ZBrand.snow);
+  }
+
+  @override
+  bool shouldRepaint(_PlayPainter old) => false;
+}
+
+/// Everything worth knowing before pressing play, in one corner: saved on this
+/// device, live, or how long it is.
+class ZVideoBadges extends StatelessWidget {
+  const ZVideoBadges({super.key, required this.video, this.downloaded = false});
+
+  final Video video;
+  final bool downloaded;
+
+  static const Color _shade = Color(0xE6000000);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: ZSpace.xxs,
+    children: <Widget>[
+      if (downloaded)
+        Tooltip(
+          message: context.strings.offlineBadge,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2.5),
+            decoration: BoxDecoration(color: _shade, borderRadius: BorderRadius.circular(ZRadius.xs)),
+            child: const Icon(Icons.download_done_rounded, size: 13, color: Colors.white),
+          ),
+        ),
+      if (video.isLive)
+        _Badge(
+          text: context.strings.live,
+          background: const Color(0xFFCF3049),
+          foreground: Colors.white,
+        )
+      else if (video.duration > Duration.zero)
+        _Badge(text: formatDuration(video.duration), background: _shade, foreground: Colors.white),
+    ],
+  );
 }
 
 class _Badge extends StatelessWidget {
@@ -317,16 +350,15 @@ class _Badge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: background,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(ZRadius.xs),
       ),
       child: Text(
         text,
         style: TextStyle(
           color: foreground,
-          fontSize: 11,
-          fontWeight: FontWeight.w700,
-          height: 1.2,
-          letterSpacing: 0.2,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          height: 1.25,
         ),
       ),
     );
@@ -334,13 +366,35 @@ class _Badge extends StatelessWidget {
 }
 
 /// Vertical space reserved under a video thumbnail for the two-line title
-/// and one-line meta row. Grows with the accessibility text scale so large
+/// and the lines for the channel and the numbers. Grows with the accessibility text scale so large
 /// text cannot overflow the fixed-extent grid cells.
 double videoCardTextAllowance(BuildContext context) {
   final double scale = MediaQuery.textScalerOf(context).scale(14) / 14;
   // +6px absorbs real font ascent/descent beyond the nominal line heights.
-  final double needed = ZSpace.sm + 4 + (14 * 1.35 * 2 + 12.5 * 1.45) * scale + 6;
-  return needed > 84 ? needed : 84;
+  final double needed = ZSpace.sm + 4 + (15.5 * 1.3 * 2 + 13 * 1.45 * 2) * scale + 6;
+  return needed > 96 ? needed : 96;
+}
+
+int videoGridColumns(double width) => width >= 1560
+    ? 5
+    : width >= 1000
+    ? 4
+    : width >= 760
+    ? 3
+    : width >= 520
+    ? 2
+    : 1;
+
+/// Columns and card height for a grid of videos in [width].
+SliverGridDelegate videoGridDelegate(BuildContext context, double width) {
+  final int columns = videoGridColumns(width);
+  const double spacing = ZSpace.md;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: columns,
+    crossAxisSpacing: spacing,
+    mainAxisSpacing: ZSpace.lg,
+    mainAxisExtent: (width - spacing * (columns - 1)) / columns * 9 / 16 + videoCardTextAllowance(context),
+  );
 }
 
 class SliverVideoGrid extends StatelessWidget {
@@ -369,26 +423,10 @@ class SliverVideoGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return SliverLayoutBuilder(
       builder: (BuildContext context, SliverConstraints constraints) {
-        final double width = constraints.crossAxisExtent - padding.horizontal;
-        final int columns = width >= 1320
-            ? 4
-            : width >= 980
-            ? 3
-            : width >= 620
-            ? 2
-            : 1;
-        final double spacing = columns == 1 ? 0 : ZSpace.md;
-        final double cardWidth = (width - spacing * (columns - 1)) / columns;
-        final double cardHeight = cardWidth * 9 / 16 + videoCardTextAllowance(context);
         return SliverPadding(
           padding: padding,
           sliver: SliverGrid(
-            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: columns,
-              crossAxisSpacing: spacing,
-              mainAxisSpacing: ZSpace.lg,
-              mainAxisExtent: cardHeight,
-            ),
+            gridDelegate: videoGridDelegate(context, constraints.crossAxisExtent - padding.horizontal),
             delegate: SliverChildBuilderDelegate(
               (BuildContext context, int index) {
                 final Video video = videos[index];
@@ -433,7 +471,7 @@ class ZChannelCard extends StatelessWidget {
     final String meta = <String>[
       if (channel.handle.isNotEmpty) channel.handle,
       if (subscribers.isNotEmpty) subscribers,
-    ].join('  ·  ');
+    ].join(', ');
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(ZRadius.lg),
@@ -572,15 +610,40 @@ class ZEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                color: c.surfaceAlt,
-                shape: BoxShape.circle,
-                border: Border.all(color: c.border),
+            SizedBox.square(
+              dimension: 124,
+              child: Stack(
+                children: <Widget>[
+                  ClipOval(
+                    child: ColoredBox(
+                      color: c.accent,
+                      child: const SizedBox.square(
+                        dimension: 116,
+                        child: OverflowBox(
+                          maxWidth: 164,
+                          maxHeight: 164,
+                          alignment: Alignment.topCenter,
+                          child: ZettiPortrait(width: 164),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: c.surfaceAlt,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: c.bg, width: 3),
+                      ),
+                      child: Icon(icon, color: c.accentStrong, size: 20),
+                    ),
+                  ),
+                ],
               ),
-              child: Icon(icon, color: c.textMuted, size: 28),
             ),
             const SizedBox(height: ZSpace.md),
             Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),

@@ -1,4 +1,5 @@
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 /// Zetti's sound service: one looping dance tune plus one-shot effects,
 /// all synthesized assets bundled with the app (see
@@ -13,9 +14,15 @@ class ZettiSounds {
 
   final AudioPlayer _music = AudioPlayer();
   final AudioPlayer _sfx = AudioPlayer();
+  AudioPlayer? _voice;
 
   bool enabled = true;
+
+  @visibleForTesting
+  AudioPlayer? get voice => _voice;
+
   bool _musicOn = false;
+  int _turn = 0;
 
   Future<void> setEnabled(bool value) async {
     enabled = value;
@@ -50,6 +57,24 @@ class ZettiSounds {
   Future<void> playSuccess() => _oneShot('audio/success.wav', 0.55);
   Future<void> playSad() => _oneShot('audio/sad.wav', 0.5);
 
+  /// Zetti's own voice. He speaks Russian to Russian speakers and English to
+  /// everyone else, where the screen shows the line in their language.
+  Future<void> say(ZettiLine line, {required String languageCode}) async {
+    if (!enabled) return;
+    final int turn = ++_turn;
+    final String voice = languageCode == 'ru' ? 'ru' : 'en';
+    try {
+      final AudioPlayer player = _voice ??= AudioPlayer();
+      await player.stop();
+      await player.setVolume(0.9);
+      // Stopped, or asked for another line, while the player was getting ready.
+      if (turn != _turn) return;
+      await player.play(AssetSource('audio/${line.asset}_$voice.wav'));
+    } catch (_) {
+      // As above: the line is on the screen too.
+    }
+  }
+
   Future<void> _oneShot(String asset, double volume) async {
     if (!enabled) return;
     try {
@@ -63,11 +88,25 @@ class ZettiSounds {
 
   Future<void> stopAll() async {
     _musicOn = false;
+    _turn++;
     try {
       await _music.stop();
     } catch (_) {}
     try {
       await _sfx.stop();
     } catch (_) {}
+    try {
+      await _voice?.stop();
+    } catch (_) {}
   }
+}
+
+/// Recorded lines, each as `assets/audio/<asset>_{ru,en}.wav`.
+enum ZettiLine {
+  welcome('zetti_welcome'),
+  welcomeChoice('zetti_welcome_choice');
+
+  const ZettiLine(this.asset);
+
+  final String asset;
 }

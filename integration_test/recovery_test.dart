@@ -14,10 +14,11 @@ import 'package:zentro/playback/sources/video_source.dart';
 
 /// Gives a dead address first and a working one after that.
 class _FlakySource implements VideoSource {
-  _FlakySource(this.base, {required this.deadAttempts});
+  _FlakySource(this.base, {required this.deadAttempts, this.dead = 'gone'});
 
   final String base;
   int deadAttempts;
+  final String dead;
   int calls = 0;
 
   @override
@@ -33,36 +34,16 @@ class _FlakySource implements VideoSource {
     return PlaybackSourceResult(
       sourceId: id,
       sourceLabel: label,
-      videoUrl: calls <= deadAttempts ? '$base/gone' : '$base/sound.wav',
+      videoUrl: calls <= deadAttempts ? '$base/$dead' : '$base/sound.mp3',
     );
   }
 }
 
-/// A minute of silence.
-Uint8List _wav() {
-  const int rate = 8000;
-  const int size = rate * 60;
-  final ByteData head = ByteData(44);
-  void text(int at, String s) {
-    for (int i = 0; i < s.length; i++) {
-      head.setUint8(at + i, s.codeUnitAt(i));
-    }
-  }
-
-  text(0, 'RIFF');
-  head.setUint32(4, 36 + size, Endian.little);
-  text(8, 'WAVEfmt ');
-  head.setUint32(16, 16, Endian.little);
-  head.setUint16(20, 1, Endian.little);
-  head.setUint16(22, 1, Endian.little);
-  head.setUint32(24, rate, Endian.little);
-  head.setUint32(28, rate, Endian.little);
-  head.setUint16(32, 1, Endian.little);
-  head.setUint16(34, 8, Endian.little);
-  text(36, 'data');
-  head.setUint32(40, size, Endian.little);
-  return Uint8List.fromList(<int>[...head.buffer.asUint8List(), ...List<int>.filled(size, 128)]);
-}
+/// A minute of silence as MP3: the player opens only what a video site serves.
+/// Each frame is 36 ms at 8 kbit/s, and a frame of zeros is silent.
+Uint8List _silence() => Uint8List.fromList(<int>[
+  for (int i = 0; i < 1667; i++) ...<int>[0xff, 0xf3, 0x18, 0xc0, ...List<int>.filled(32, 0)],
+]);
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -71,17 +52,26 @@ void main() {
   late String base;
 
   setUpAll(() async {
-    final Uint8List sound = _wav();
+    final Uint8List sound = _silence();
     server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     base = 'http://127.0.0.1:${server.port}';
     server.listen((HttpRequest request) async {
       final HttpResponse out = request.response;
+      if (request.uri.path == '/cut.mp3') {
+        // Promises a minute and hangs up after two seconds of it.
+        final Socket socket = await out.detachSocket(writeHeaders: false);
+        socket.write('HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nContent-Length: ${sound.length}\r\n\r\n');
+        socket.add(sound.sublist(0, sound.length ~/ 30));
+        await socket.flush();
+        socket.destroy();
+        return;
+      }
       if (request.uri.path == '/gone') {
         out.statusCode = HttpStatus.forbidden;
       } else {
         final RegExpMatch? range = RegExp(r'bytes=(\d+)-').firstMatch(request.headers.value('range') ?? '');
         final int from = range == null ? 0 : int.parse(range.group(1)!);
-        out.headers.contentType = ContentType('audio', 'wav');
+        out.headers.contentType = ContentType('audio', 'mpeg');
         out.headers.set('Accept-Ranges', 'bytes');
         if (range != null) {
           out.statusCode = HttpStatus.partialContent;
@@ -133,6 +123,35 @@ void main() {
     expect(player.snapshot.error, isNull);
     expect(player.snapshot.isPlaying, isTrue);
     expect(player.snapshot.position, greaterThanOrEqualTo(const Duration(seconds: 20)));
+    player.dispose();
+  });
+
+  testWidgets('a stream that breaks off is not the end of the video', (WidgetTester tester) async {
+    final _FlakySource source = _FlakySource(base, deadAttempts: 1, dead: 'cut.mp3');
+    final PlaybackController player = PlaybackController(
+      sourceManager: SourceManager(sources: <VideoSource>[source], probeUrls: false),
+    );
+    await tester.pumpWidget(const SizedBox());
+    unawaited(player.load('x'));
+    bool ended = false;
+    final Stopwatch w = Stopwatch()..start();
+    while (w.elapsed.inSeconds < 20 && !(source.calls > 1 && player.snapshot.position > const Duration(seconds: 4))) {
+      await tester.pump(const Duration(milliseconds: 100));
+      ended |= player.snapshot.status == PlaybackStatus.ended;
+    }
+    expect(ended, isFalse);
+    expect(source.calls, 2);
+    expect(player.snapshot.isPlaying, isTrue);
+    expect(player.snapshot.position, lessThan(const Duration(seconds: 15)));
+
+    // The real end still is one.
+    await player.seek(const Duration(seconds: 58));
+    final Stopwatch end = Stopwatch()..start();
+    while (end.elapsed.inSeconds < 10 && player.snapshot.status != PlaybackStatus.ended) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(player.snapshot.status, PlaybackStatus.ended);
+    expect(source.calls, 2);
     player.dispose();
   });
 

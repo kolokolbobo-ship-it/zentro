@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../core/cancellation.dart';
 import 'playback_diagnostics.dart';
@@ -25,6 +26,7 @@ class SourceManager {
     this.cacheTtl = const Duration(minutes: 10),
     this.failureCooldown = const Duration(minutes: 2),
     this.attemptTimeout = const Duration(seconds: 25),
+    this.betterWithin = const Duration(seconds: 3),
     this.probeUrls = true,
     this.urlProbe,
   }) : sources = List<VideoSource>.unmodifiable(sources ??
@@ -38,6 +40,9 @@ class SourceManager {
   final Duration cacheTtl;
   final Duration failureCooldown;
   final Duration attemptTimeout;
+
+  /// How long a result with nothing but a small picture waits for a better one.
+  final Duration betterWithin;
 
   /// Range-probe resolved stream URLs before handing them to the player.
   /// Public instances routinely return expired/IP-bound googlevideo URLs
@@ -204,8 +209,27 @@ class SourceManager {
     }
 
     late final Timer timer;
+    Timer? patience;
+    ({VideoSource source, PlaybackSourceResult result})? spare;
+
+    void settle(VideoSource source, PlaybackSourceResult result) {
+      if (settled) return;
+      settled = true;
+      timer.cancel();
+      patience?.cancel();
+      _cache[_key(videoId, live)] = _CachedResult(result, DateTime.now());
+      _trimCache();
+      _coolingUntil.remove(source.id);
+      for (final RequestCanceller other in cancellers.values) {
+        other.cancel('superseded');
+      }
+      completer.complete(result);
+    }
+
     void settleWithError(_RaceFailure failure) {
       if (settled) return;
+      final ({VideoSource source, PlaybackSourceResult result})? kept = spare;
+      if (kept != null) return settle(kept.source, kept.result);
       settled = true;
       timer.cancel();
       for (final RequestCanceller canceller in cancellers.values) {
@@ -265,18 +289,19 @@ class SourceManager {
             log('stream_url_validated', sourceId: source.id);
           }
           if (settled) return;
-          settled = true;
-          timer.cancel();
-          _cache[_key(videoId, live)] = _CachedResult(result, DateTime.now());
-          _trimCache();
-          _coolingUntil.remove(source.id);
-          for (final RequestCanceller other in cancellers.values) {
-            other.cancel('superseded');
+          pendingIds.remove(source.id);
+          if (_onlySmall(result) && pendingIds.isNotEmpty && spare == null) {
+            spare = (source: source, result: result);
+            patience = Timer(betterWithin, () => settle(source, result));
+            return;
           }
-          completer.complete(result);
+          settle(source, result);
         } catch (error) {
           if (settled) return;
-          if (canceller.isCancelled) {
+          // A source with several servers cancels the rest itself once one has
+          // answered: what goes wrong after that has a reason of its own.
+          final bool reasoned = error is PlaybackSourceException && error.message != 'cancelled';
+          if (canceller.isCancelled && !reasoned) {
             onFailure(source, 'cancelled', cooldown: false);
           } else if (error is TimeoutException) {
             onFailure(source, 'timed out after ${attemptTimeout.inSeconds}s');
@@ -293,9 +318,16 @@ class SourceManager {
       return await completer.future;
     } finally {
       timer.cancel();
+      patience?.cancel();
       activeCancellers.removeWhere(cancellers.values.contains);
     }
   }
+
+  /// Some instances have only the one file with sound, 360 lines high, and
+  /// are the first to say so. A video that is small in itself comes with a
+  /// separate sound track, as every other does.
+  bool _onlySmall(PlaybackSourceResult result) =>
+      !result.isLive && result.audioTracks.isEmpty && result.qualities.isNotEmpty && result.qualities.every((PlaybackQuality q) => q.height < 720);
 
   String _classify(String message) {
     final String value = message.toLowerCase();
@@ -319,30 +351,39 @@ class SourceManager {
 
   String _key(String videoId, bool live) => '${live ? 'live' : 'vod'}:$videoId';
 
-  /// True when a 1 KiB Range request against [url] is accepted (200/206).
   /// Reserved `.invalid` / localhost URLs (tests, dev) always pass.
   Future<bool> _probeUrl(String url) async {
     final Uri? uri = Uri.tryParse(url);
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return true;
     final String host = uri.host.toLowerCase();
     if (host.endsWith('.invalid') || host == 'localhost' || host == '127.0.0.1') return true;
+    return servesFromMiddle(url);
+  }
+
+  /// Whether the server at [url] sends the file from the middle when asked the
+  /// way libmpv asks, without an end. Some Piped proxies honour only a range
+  /// with an end and otherwise start over; the player cannot seek there, and on
+  /// Android it has to as soon as the picture gets its surface.
+  @visibleForTesting
+  static Future<bool> servesFromMiddle(String url) async {
     final Dio client = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 6),
         receiveTimeout: const Duration(seconds: 6),
-        responseType: ResponseType.bytes,
+        // Only the headers matter; closing the client drops the rest.
+        responseType: ResponseType.stream,
         validateStatus: (_) => true,
         headers: const <String, String>{
           'User-Agent':
               'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
           'Referer': 'https://www.youtube.com/',
-          'Range': 'bytes=0-1023',
+          'Range': 'bytes=1024-',
         },
       ),
     );
     try {
       final Response<dynamic> response = await client.get<dynamic>(url);
-      return response.statusCode == 200 || response.statusCode == 206;
+      return response.statusCode == 206;
     } catch (_) {
       return false;
     } finally {

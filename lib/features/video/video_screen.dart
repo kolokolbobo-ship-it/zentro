@@ -691,7 +691,7 @@ class _VideoDetails extends StatelessWidget {
             if (video.viewCount != null) viewLabel(strings, video.viewCount),
             if (video.publishedAt != null) relativeTime(strings, video.publishedAt),
             if (video.isLive) strings.liveNow,
-          ].join('  ·  '),
+          ].join(', '),
           style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
         ),
         const SizedBox(height: ZSpace.md),
@@ -857,9 +857,8 @@ class _ActionButton extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: ZSpace.md, vertical: 9),
         decoration: BoxDecoration(
-          color: c.surface,
+          color: c.surfaceAlt,
           borderRadius: BorderRadius.circular(ZRadius.pill),
-          border: Border.all(color: c.border),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

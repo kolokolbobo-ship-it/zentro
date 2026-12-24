@@ -7,28 +7,29 @@ not verified on that platform — it is not a claim that the flow works.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Static analysis | `flutter analyze` | 0 errors, 0 warnings (2026-12-20) |
-| Unit and widget tests | `flutter test` | 141 tests pass (2026-12-20) |
+| Static analysis | `flutter analyze` | 0 errors, 0 warnings (2026-12-22) |
+| Unit and widget tests | `flutter test` | 199 tests pass (2026-12-24) |
 | Every screen in 13 languages: phone 360×740, phone with 1.4× text, window 1000×700; fails on any overflow, exception, or English text left in Russian, Ukrainian, Hindi, Japanese or Korean | `flutter test test/screens_*_test.dart` | Pass (2026-12-20) |
-| The real Windows app: home, search, playback, pause, seek, mini player, import of 20,000 synthetic records, Zentro Code | `flutter test integration_test/app_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-20) |
+| The real Windows app: home, search, playback, pause, seek, mini player, backup and restore | `flutter test integration_test/app_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-24), as a profile build through `flutter drive` with `test_driver/integration_test.dart` |
 | The same run on Android (emulator `zentro_api35`, debug build) | `flutter test integration_test/app_test.dart -d <device> --dart-define=ZENTRO_DATA_DIR=/data/user/0/app.zentro/files/check` | Pass (2026-12-20) |
-| Player: dead stream at the start, resume position, autoplay off | `flutter test integration_test/recovery_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-20) |
+| Voice-over languages in the real Windows app | `flutter drive --profile --driver=test_driver/integration_test.dart --target=integration_test/voice_over_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-24) |
+| Player: dead stream at the start, stream that breaks off, resume position, autoplay off | `flutter test integration_test/recovery_test.dart -d windows --dart-define=ZENTRO_DATA_DIR=<empty folder>` | Pass (2026-12-22) |
+| What libmpv opens and whom it trusts | `tool/make_engine_samples.ps1`, then `flutter test test/engine_limits_test.dart`; skipped without a Windows build | Pass (2026-12-22) |
+
+**`flutter test -d <device>` removes the installed Zentro and its data from the
+device when it ends.** Never run it on a phone whose library matters.
 
 Set `ZENTRO_SHOTS=<folder>` to keep a picture of every screen. Without
 Developer Mode, Windows builds need the plugin links in
 `windows/flutter/ephemeral/.plugin_symlinks` to exist as junctions.
 
-## Import and transfer (2026-12-20, synthetic data only)
+## Import and updates (2026-12-24)
 
 | Check | Status |
 | --- | --- |
-| Takeout ZIP: JSON and HTML history, CSV, translated names, encodings, damaged and foreign files | Pass in unit tests |
-| Takeout import through the screen: error, preview, result, home feed, interests | Pass in widget tests and in the Windows app |
-| A real Google Takeout archive | Not tested |
-| Zentro Code between two separate databases: wrong password, contents, replace warning, merge | Pass in widget tests |
-| Zentro Code: changed byte, random damage, newer version, cancel and failure leave the profile as it was | Pass in unit tests |
-| Zentro Code between a Windows PC and an Android phone | Not tested |
-| System file dialogs of the import and Zentro Code screens | Not tested (the checks answer them in code) |
+| A YouTube library arrives whole, once, and can be stopped half-way without a trace | Pass in unit tests |
+| Databases of schema 3 and 5 become schema 6 with every library kept | Pass in unit tests |
+| Copies of three real databases become schema 6 with the same number of rows | Pass (2026-12-24) |
 
 ## Playback stack
 
@@ -95,6 +96,7 @@ Developer Mode, Windows builds need the plugin links in
 | --- | --- |
 | Cold-start deep link `zentro://watch/<id>` opens watch page | Pass (`and3_watch.png`) |
 | Warm-start deep link (app already running) via `onNewIntent` channel | Pass (`and11_warm.png`) |
+| Both again on 2026-12-22, now through `app_links` alone; also a cold start on Windows (debug build) | Pass, the page opens once |
 | Media notification with artwork/title/artist/controls/seek | Pass (`and14_shade.png`, after manifest `<service>`, icon `keep.xml` and `mipmap/launcher_icon` fixes) |
 | MediaSession `dumpsys` shows PLAYING + metadata while playing | Pass |
 

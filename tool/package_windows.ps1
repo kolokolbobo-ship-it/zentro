@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Version) {
-    # The app version lives in pubspec.yaml ("version: 1.2.0+3").
+    # The app version lives in pubspec.yaml ("version: 1.3.0+4").
     $line = Select-String -Path (Join-Path $root 'pubspec.yaml') -Pattern '^version:\s*([\d.]+)' | Select-Object -First 1
     if (-not $line) { throw 'No version found in pubspec.yaml.' }
     $Version = $line.Matches[0].Groups[1].Value
@@ -23,10 +23,21 @@ if (-not (Test-Path $exe)) {
     throw "Release runner not found at $exe. Run .\tool\build.ps1 windows first."
 }
 
+# Windows does not come with the Visual C++ runtime. Without these files beside
+# it, Zentro would not start on a computer that has never had it installed.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$runtime = & $vswhere -latest -products * -find 'VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT' | Sort-Object | Select-Object -Last 1
+if (-not $runtime) { throw 'The Visual C++ redistributable files were not found in Visual Studio.' }
+foreach ($name in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+    Copy-Item (Join-Path $runtime $name) $release -Force
+}
+
 $dist = Join-Path $root 'dist'
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 $zip = Join-Path $dist "Zentro-$Version-windows-portable.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
+# Left by an older Flutter: names folders of the computer that built it.
+Remove-Item (Join-Path $release 'native_assets.json') -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $release '*') -DestinationPath $zip -Force
 Write-Host "Portable archive: $zip"
 

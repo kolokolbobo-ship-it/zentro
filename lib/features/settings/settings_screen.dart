@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../app/profile_controller.dart';
 import '../../app/providers.dart';
 import '../../core/constants.dart';
 import '../../core/share_links.dart';
@@ -19,12 +20,16 @@ import '../../data/backup/backup_service.dart';
 import '../../data/local/app_database.dart';
 import '../../data/local/daos/library_dao.dart';
 import '../../data/settings/app_settings.dart';
-import '../../data/takeout/takeout_importer.dart';
+import '../../data/profile/local_profiles.dart';
+import '../../data/library_import/library_importer.dart';
 import '../../design/components.dart';
 import '../../design/logo.dart';
 import '../../design/tokens.dart';
 import '../common/labels.dart';
 import '../library/library_screen.dart';
+import '../profile/person_avatar.dart';
+import '../profile/profile_editor.dart';
+import '../../playback/sources/source_utils.dart';
 
 class _StorageInfo {
   const _StorageInfo({
@@ -47,6 +52,9 @@ final _storageInfoProvider = FutureProvider.autoDispose<_StorageInfo>((Ref ref) 
   return _StorageInfo(databaseBytes: bytes, cacheEntries: entries, stats: stats);
 });
 
+/// Set by the menu to show what is known about the app.
+final StateProvider<bool> aboutRequestProvider = StateProvider<bool>((Ref ref) => false);
+
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
 
@@ -56,6 +64,21 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _backupBusy = false;
+  final GlobalKey _about = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<bool>(aboutRequestProvider, (bool? _, bool asked) {
+      if (!asked) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ref.read(aboutRequestProvider.notifier).state = false;
+        final BuildContext? place = _about.currentContext;
+        if (place != null) unawaited(Scrollable.ensureVisible(place, duration: ZMotion.slow, curve: ZMotion.emphasized));
+      });
+    }, fireImmediately: true);
+  }
 
   void _toast(String message) {
     if (!mounted) return;
@@ -152,7 +175,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     await ref.read(settingsControllerProvider.notifier).resetRecommendationProfile();
     await ref.read(libraryRepositoryProvider).clearRecommendationControls();
     await ref.read(libraryRepositoryProvider).clearInterestSeeds();
-    await ref.read(databaseProvider).settings.remove(TakeoutImporter.summaryKey);
+    await ref.read(databaseProvider).settings.remove(LibraryImporter.summaryKey);
     if (!mounted) return;
     ref.read(recommendationsRevisionProvider.notifier).state++;
     _toast(context.strings.profileReset);
@@ -211,6 +234,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
+                    const _ProfileSection(),
                     _SettingsSection(
                       title: context.strings.appearance,
                       icon: Icons.palette_outlined,
@@ -328,6 +352,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           title: Text(context.strings.resume),
                           subtitle: Text(context.strings.resumeHint),
                         ),
+                        Divider(height: ZSpace.lg, color: c.border),
+                        _SettingRow(
+                          title: context.strings.audioLanguage,
+                          description: context.strings.audioLanguageHint,
+                          control: _CodePicker(
+                            key: const ValueKey<String>('audio-language'),
+                            value: settings.audioLanguage,
+                            entries: <String, String>{
+                              'original': context.strings.audioOriginal,
+                              'interface': context.strings.audioAsInterface,
+                              for (final String code in audioLanguages) code: languageName(code),
+                            },
+                            onChanged: (String code) => _apply(
+                              () => ref
+                                  .read(settingsControllerProvider.notifier)
+                                  .setAudioLanguage(code),
+                            ),
+                          ),
+                        ),
                         if (isAndroid) ...<Widget>[
                           Divider(height: ZSpace.lg, color: c.border),
                           SwitchListTile.adaptive(
@@ -429,19 +472,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       icon: Icons.swap_horiz_rounded,
                       children: <Widget>[
                         _SettingRow(
-                          title: context.strings.importTitle,
-                          description: context.strings.importSubtitle,
+                          title: context.strings.ytrTitle,
+                          description: context.strings.ytrSubtitle,
                           control: FilledButton.tonal(
-                            onPressed: () => context.push('/import-youtube'),
-                            child: Text(context.strings.manage),
-                          ),
-                        ),
-                        Divider(height: ZSpace.lg, color: c.border),
-                        _SettingRow(
-                          title: 'Zentro Code',
-                          description: context.strings.codeSubtitle,
-                          control: FilledButton.tonal(
-                            onPressed: () => context.push('/zentro-code'),
+                            onPressed: () => context.push('/youtube-transfer'),
                             child: Text(context.strings.manage),
                           ),
                         ),
@@ -574,12 +608,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     _SettingsSection(
+                      key: _about,
                       title: context.strings.about,
                       icon: Icons.info_outline_rounded,
                       children: <Widget>[
                         Row(
                           children: <Widget>[
-                            const ZAppTile(size: 64, showGlow: false),
+                            const ZAppTile(size: 64),
                             const SizedBox(width: ZSpace.md),
                             Expanded(
                               child: Column(
@@ -631,8 +666,42 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 }
 
+class _ProfileSection extends ConsumerWidget {
+  const _ProfileSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AppStrings strings = context.strings;
+    final LocalProfile profile = ref.watch(profileProvider).profile;
+    return _SettingsSection(
+      title: strings.profile,
+      icon: Icons.person_outline_rounded,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            PersonAvatar(name: profile.name, avatar: profile.avatar, photo: profile.photo, size: 48),
+            const SizedBox(width: ZSpace.md),
+            Expanded(
+              child: _SettingRow(
+                title: profile.name.isEmpty ? strings.profileNoName : profile.name,
+                description: strings.profileHint,
+                control: OutlinedButton(
+                  key: const ValueKey<String>('edit-profile'),
+                  onPressed: () => showDialog<void>(context: context, builder: (_) => const ProfileEditor()),
+                  child: Text(strings.profileEdit),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class _SettingsSection extends StatelessWidget {
   const _SettingsSection({
+    super.key,
     required this.title,
     this.subtitle,
     required this.icon,
@@ -762,7 +831,7 @@ class _SettingRow extends StatelessWidget {
 }
 
 class _CodePicker extends StatelessWidget {
-  const _CodePicker({required this.value, required this.entries, required this.onChanged});
+  const _CodePicker({super.key, required this.value, required this.entries, required this.onChanged});
 
   final String value;
   final Map<String, String> entries;

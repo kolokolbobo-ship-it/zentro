@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zentro/core/cancellation.dart';
 import 'package:zentro/playback/playback_models.dart';
@@ -11,6 +14,7 @@ class _FakeSource implements VideoSource {
     this.failure,
     this.delay = Duration.zero,
     this.supported = true,
+    this.height = 720,
   });
 
   @override
@@ -20,6 +24,7 @@ class _FakeSource implements VideoSource {
   final String label;
 
   final bool supported;
+  final int height;
 
   final String? failure;
   final Duration delay;
@@ -46,9 +51,9 @@ class _FakeSource implements VideoSource {
       videoUrl: 'https://example.invalid/$id/$videoId',
       qualities: <PlaybackQuality>[
         PlaybackQuality(
-          id: '360-muxed',
-          label: '360p',
-          height: 360,
+          id: '$height-muxed',
+          label: '${height}p',
+          height: height,
           url: 'https://example.invalid/$id/$videoId/360',
           hasAudio: true,
         ),
@@ -188,6 +193,42 @@ void main() {
     expect(result.sourceId, 'fast');
     await Future<void>.delayed(const Duration(milliseconds: 350));
     expect(slow.cancelledSeen, isTrue);
+  });
+
+  test('a small picture alone waits for a better source, but not for long', () async {
+    Future<String> winner(Duration delay, {String? failure}) async {
+      final SourceManager manager = SourceManager(
+        betterWithin: const Duration(milliseconds: 200),
+        sources: <VideoSource>[
+          _FakeSource(id: 'small', label: 'Small', height: 360),
+          _FakeSource(id: 'full', label: 'Full', delay: delay, failure: failure),
+        ],
+      );
+      return (await manager.resolve('abc')).sourceId;
+    }
+
+    expect(await winner(const Duration(milliseconds: 50)), 'full');
+    expect(await winner(const Duration(seconds: 1)), 'small');
+    expect(await winner(const Duration(milliseconds: 50), failure: 'down'), 'small');
+  });
+
+  test('a server that always starts from the beginning is not used', () async {
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((HttpRequest request) {
+      final String range = request.headers.value('range') ?? '';
+      final HttpResponse out = request.response;
+      // "/closed" honours only a range with an end, as a Piped proxy does.
+      final bool partial = request.uri.path == '/good' || (request.uri.path == '/closed' && !range.endsWith('-'));
+      out.statusCode = request.uri.path == '/gone' ? 403 : (partial ? 206 : 200);
+      out.add(List<int>.filled(1024, 0));
+      unawaited(out.close());
+    });
+    final String base = 'http://127.0.0.1:${server.port}';
+
+    expect(await SourceManager.servesFromMiddle('$base/good'), isTrue);
+    expect(await SourceManager.servesFromMiddle('$base/closed'), isFalse);
+    expect(await SourceManager.servesFromMiddle('$base/gone'), isFalse);
   });
 
   test('a rejected stream URL falls through to the next source', () async {

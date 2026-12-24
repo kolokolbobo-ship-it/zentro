@@ -15,6 +15,10 @@ class BackupService {
 
   static const int formatVersion = 1;
 
+  /// Whether YouTube is connected. The sign-in itself stays on its device, so
+  /// on another one this would promise a connection that is not there.
+  static const String _deviceSetting = 'youtube.transfer';
+
   static const Map<String, List<String>> _tables = <String, List<String>>{
     'videos': <String>[
       'id',
@@ -63,7 +67,7 @@ class BackupService {
     for (final MapEntry<String, List<String>> entry in _tables.entries) {
       payload[entry.key] = await _database.db.query(entry.key, columns: entry.value);
     }
-    payload['settings'] = await _database.settings.all();
+    payload['settings'] = <String, String>{...await _database.settings.all()}..remove(_deviceSetting);
     return const JsonEncoder.withIndent('  ').convert(payload);
   }
 
@@ -143,6 +147,7 @@ class BackupService {
         if (key is String && value is String) settings[key] = value;
       });
     }
+    settings.remove(_deviceSetting);
 
     try {
       await _replaceEverything(rows, settings);
@@ -202,7 +207,7 @@ class BackupService {
         }
         await batch.commit(noResult: true);
       }
-      await txn.delete('settings');
+      await txn.delete('settings', where: 'key <> ?', whereArgs: <Object?>[_deviceSetting]);
       final Batch settingsBatch = txn.batch();
       for (final MapEntry<String, String> entry in settings.entries) {
         settingsBatch.insert(

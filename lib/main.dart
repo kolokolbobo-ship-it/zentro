@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/legacy.dart';
 
+import 'app/profile_controller.dart';
 import 'app/app.dart';
 import 'app/providers.dart';
 import 'core/constants.dart';
@@ -23,7 +24,7 @@ import 'design/zetti3d/zetti_scene.dart';
 import 'playback/audio_handler.dart';
 import 'playback/player_controller.dart';
 import 'playback/source_manager.dart';
-import 'core/share_links.dart';
+import 'core/native_licenses.dart';
 
 Future<void> main() => runZentro();
 
@@ -32,15 +33,7 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Initialises the libmpv/libmpv-android engine used by the player.
   MediaKit.ensureInitialized();
-
-  // Cold-start deep link (Windows protocol activation passes the link as a
-  // launch argument; Android delivers it via app_links in the shell).
-  for (final String arg in Platform.executableArguments) {
-    final Uri? parsed = Uri.tryParse(arg);
-    if (parsed == null) continue;
-    final String? id = zentroVideoIdFromUri(parsed);
-    if (id != null) pendingZentroVideoId = id;
-  }
+  registerNativeLicenses();
 
   if (isWindows) {
     await windowManager.ensureInitialized();
@@ -49,7 +42,7 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
       minimumSize: Size(1000, 700),
       center: true,
       title: 'Zentro',
-      backgroundColor: Color(0xFF080A0F),
+      backgroundColor: Color(0xFF000000),
       titleBarStyle: TitleBarStyle.normal,
     );
     await windowManager.waitUntilReadyToShow(options, () async {
@@ -98,6 +91,8 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
     settings = const AppSettings();
   }
 
+  final ProfileState profile = await ProfileController.load(database.db);
+
   PlaybackController? sharedController;
   if (isAndroid) {
     // One controller instance backs both the UI player and the MediaSession
@@ -105,6 +100,7 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
     sharedController = PlaybackController(
       sourceManager: SourceManager(),
       autoplay: settings.autoplay,
+      audioLanguage: settings.spokenLanguage,
     );
     try {
       await AudioService.init<PlaybackAudioHandler>(
@@ -131,6 +127,7 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
       overrides: <Override>[
         databaseProvider.overrideWithValue(database),
         initialSettingsProvider.overrideWithValue(settings),
+        initialProfileProvider.overrideWithValue(profile),
         if (sharedController != null)
           playbackControllerProvider.overrideWithValue(sharedController),
         ...overrides,

@@ -48,20 +48,40 @@ license remain in effect for the ported portions.
 
 `media_kit_libs_video` provides the prebuilt native playback libraries for
 Windows and Android. Those binaries (libmpv and its FFmpeg dependencies) are
-distributed under their own upstream licenses, typically LGPL-2.1-or-later or
-GPL-2.0-or-later depending on the build; the licenses shipped with those
-libraries apply in addition to this notice. GPL-3.0 distribution of Zentro is
-compatible with GPL-2.0-or-later components and with LGPL components when the
-LGPL relinking/notice requirements are met.
+distributed under their own upstream licenses. The build configuration inside
+the shipped files says `-Dgpl=false` for mpv and `--disable-gpl
+--disable-nonfree --enable-version3` for FFmpeg n6.0, so they are
+LGPL-3.0-or-later, which GPL-3.0 distribution of Zentro is compatible with. They
+stay separate, replaceable files. Their terms and sources are on the license
+page of the app; [`docs/FFMPEG_AUDIT.md`](docs/FFMPEG_AUDIT.md) has the details.
+
+## Transfer of YouTube recommendations
+
+| Component | Version | License |
+| --- | --- | --- |
+| Microsoft WebView2 SDK (Windows) | 1.0.4402.50 | BSD-3-Clause (Microsoft) |
+
+Its loader is linked into `zentro.exe`; the browser itself is part of Windows.
+Android uses its own WebView. The official Grayjay YouTube plugin (AGPL-3.0),
+the Grayjay app (Source First License 1.1) and YouTube.js (MIT) were studied for
+how YouTube's pages are built. None of their code was copied; see
+[`docs/YOUTUBE_TRANSFER.md`](docs/YOUTUBE_TRANSFER.md).
 
 All other pre-existing Zentro dependencies (Flutter, Riverpod, go_router,
 sqflite, and so on) remain under their own licenses as recorded in their
 packages and in `pubspec.lock`.
 
+## Root certificates
+
+`assets/certs/roots.pem` is the list of certificate authorities of the Mozilla
+CA programme (MPL-2.0), unchanged but for its first two lines. The player checks
+video servers against it.
+
 ## Playback engine note
 
 Zentro's playback uses direct stream resolution and libmpv. It does not
-authenticate to YouTube, does not decrypt DRM-protected media, and does not
+authenticate to YouTube (the session for transferring recommendations stays in
+its own browser view and is never used for playback), does not decrypt DRM-protected media, and does not
 remove or bypass advertising. Stream extraction is unofficial and can stop
 working when YouTube changes its player; the source manager reports failures
 rather than retrying forever.

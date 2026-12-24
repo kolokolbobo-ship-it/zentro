@@ -18,6 +18,7 @@ class ZScheme extends ThemeExtension<ZScheme> {
     required this.accent,
     required this.accentSoft,
     required this.accentStrong,
+    required this.watched,
     required this.blue,
     required this.blueSoft,
     required this.success,
@@ -43,6 +44,9 @@ class ZScheme extends ThemeExtension<ZScheme> {
   final Color accent;
   final Color accentSoft;
   final Color accentStrong;
+
+  /// How far a video was watched, over its picture.
+  final Color watched;
   final Color blue;
   final Color blueSoft;
   final Color success;
@@ -55,55 +59,57 @@ class ZScheme extends ThemeExtension<ZScheme> {
   final Color shadow;
 
   static const ZScheme dark = ZScheme(
-    bg: Color(0xFF080A0F),
-    surface: Color(0xFF0E121A),
-    surfaceAlt: Color(0xFF121722),
-    surfaceRaised: Color(0xFF171D29),
-    surfaceHover: Color(0xFF1D2432),
-    border: Color(0xFF202736),
-    borderStrong: Color(0xFF2E3749),
-    text: Color(0xFFF2F4F9),
-    textSecondary: Color(0xFFA5ACBC),
-    textMuted: Color(0xFF6E7689),
-    accent: Color(0xFF8474FF),
-    accentSoft: Color(0x248474FF),
-    accentStrong: Color(0xFF9C8FFF),
-    blue: Color(0xFF4C8DFF),
-    blueSoft: Color(0x1F4C8DFF),
-    success: Color(0xFF45D6A0),
-    warning: Color(0xFFF4B860),
-    danger: Color(0xFFFF7088),
-    dangerSoft: Color(0x24FF7088),
-    skeletonBase: Color(0xFF141A25),
-    skeletonHighlight: Color(0xFF1F2735),
+    bg: Color(0xFF000000),
+    surface: Color(0xFF0C0817),
+    surfaceAlt: Color(0xFF181127),
+    surfaceRaised: Color(0xFF1C1430),
+    surfaceHover: Color(0xFF241A3C),
+    border: Color(0xFF261C3B),
+    borderStrong: Color(0xFF4A3D68),
+    text: Color(0xFFF7F4FF),
+    textSecondary: Color(0xFFCBC2DE),
+    textMuted: Color(0xFFAAA0C0),
+    accent: Color(0xFF7B4DFF),
+    accentSoft: Color(0x337B4DFF),
+    accentStrong: Color(0xFFC8B5FF),
+    watched: Color(0xFF8A5BFF),
+    blue: Color(0xFF8FA8FF),
+    blueSoft: Color(0x1F8FA8FF),
+    success: Color(0xFF5BD6A6),
+    warning: Color(0xFFF2BC6B),
+    danger: Color(0xFFFF7A8C),
+    dangerSoft: Color(0x24FF7A8C),
+    skeletonBase: Color(0xFF181127),
+    skeletonHighlight: Color(0xFF261C3B),
     scrim: Color(0xCC000000),
-    shadow: Color(0x66000000),
+    shadow: Color(0x80000000),
   );
 
   static const ZScheme light = ZScheme(
-    bg: Color(0xFFF5F6FA),
-    surface: Color(0xFFFFFFFF),
-    surfaceAlt: Color(0xFFEDF0F6),
+    bg: Color(0xFFFBFAFF),
+    surface: Color(0xFFF1ECFF),
+    surfaceAlt: Color(0xFFEEE8FF),
     surfaceRaised: Color(0xFFFFFFFF),
-    surfaceHover: Color(0xFFE9EDF5),
-    border: Color(0xFFE1E5EE),
-    borderStrong: Color(0xFFCBD1DE),
-    text: Color(0xFF0C111C),
-    textSecondary: Color(0xFF515B70),
-    textMuted: Color(0xFF838C9F),
-    accent: Color(0xFF6552E8),
-    accentSoft: Color(0x1F6552E8),
-    accentStrong: Color(0xFF5340D6),
-    blue: Color(0xFF2563EB),
-    blueSoft: Color(0x142563EB),
-    success: Color(0xFF0E9F6E),
-    warning: Color(0xFFB7791F),
-    danger: Color(0xFFD93A54),
-    dangerSoft: Color(0x1FD93A54),
-    skeletonBase: Color(0xFFE8EBF2),
-    skeletonHighlight: Color(0xFFF4F6FA),
-    scrim: Color(0x66000000),
-    shadow: Color(0x1A1B2233),
+    surfaceHover: Color(0xFFE3D9FF),
+    border: Color(0xFFD9CEF5),
+    borderStrong: Color(0xFFB3A1E0),
+    text: Color(0xFF120A24),
+    textSecondary: Color(0xFF463A63),
+    textMuted: Color(0xFF5F5478),
+    accent: Color(0xFF6536EB),
+    accentSoft: Color(0x1F6536EB),
+    accentStrong: Color(0xFF5527D6),
+    watched: Color(0xFF6536EB),
+    blue: Color(0xFF3D4FD6),
+    blueSoft: Color(0x143D4FD6),
+    success: Color(0xFF0B7A55),
+    warning: Color(0xFF8A5710),
+    danger: Color(0xFFC4283F),
+    dangerSoft: Color(0x1FC4283F),
+    skeletonBase: Color(0xFFEEE8FF),
+    skeletonHighlight: Color(0xFFF8F5FF),
+    scrim: Color(0x66120A24),
+    shadow: Color(0x1F1B0D3E),
   );
 
   static ZScheme of(BuildContext context) =>
@@ -124,6 +130,7 @@ class ZScheme extends ThemeExtension<ZScheme> {
     Color? accent,
     Color? accentSoft,
     Color? accentStrong,
+    Color? watched,
     Color? blue,
     Color? blueSoft,
     Color? success,
@@ -149,6 +156,7 @@ class ZScheme extends ThemeExtension<ZScheme> {
       accent: accent ?? this.accent,
       accentSoft: accentSoft ?? this.accentSoft,
       accentStrong: accentStrong ?? this.accentStrong,
+      watched: watched ?? this.watched,
       blue: blue ?? this.blue,
       blueSoft: blueSoft ?? this.blueSoft,
       success: success ?? this.success,
@@ -180,6 +188,7 @@ class ZScheme extends ThemeExtension<ZScheme> {
       accent: c(accent, other.accent),
       accentSoft: c(accentSoft, other.accentSoft),
       accentStrong: c(accentStrong, other.accentStrong),
+      watched: c(watched, other.watched),
       blue: c(blue, other.blue),
       blueSoft: c(blueSoft, other.blueSoft),
       success: c(success, other.success),
@@ -205,12 +214,22 @@ abstract final class ZSpace {
   static const double xxxl = 64;
 }
 
+/// The colours of the identity, the same in both themes. See tool/brand.
+abstract final class ZBrand {
+  /// Behind the app icon and Zetti.
+  static const Color violet = Color(0xFF6A3BF5);
+  static const Color snow = Color(0xFFF7F4FF);
+  static const Color black = Color(0xFF000000);
+}
+
+/// Soft corners, larger on larger things. [pill] is only for
+/// things that are round by nature, such as progress lines.
 abstract final class ZRadius {
   static const double xs = 6;
-  static const double sm = 10;
-  static const double md = 14;
-  static const double lg = 18;
-  static const double xl = 24;
+  static const double sm = 9;
+  static const double md = 12;
+  static const double lg = 14;
+  static const double xl = 22;
   static const double pill = 999;
 }
 
@@ -226,7 +245,7 @@ abstract final class ZMotion {
 abstract final class ZLayout {
   static const double desktopBreakpoint = 1080;
   static const double tabletBreakpoint = 760;
-  static const double sidebarWidth = 244;
+  static const double sidebarWidth = 236;
   static const double railWidth = 84;
   static const double maxContentWidth = 1680;
   static const double playerMaxWidth = 1280;

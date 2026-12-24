@@ -101,7 +101,7 @@ class PipedSource implements VideoSource {
   PlaybackSourceResult _parse(Map<String, dynamic> data, String root, bool liveHint) {
     final bool live = liveHint || asBool(data['livestream']);
     if (live) {
-      final String? hls = _absolute(asString(data['hls']), root);
+      final String? hls = webAddress(asString(data['hls']), root);
       if (hls == null) throw PlaybackSourceException('This instance has no live HLS stream.');
       return PlaybackSourceResult(
         sourceId: id,
@@ -122,7 +122,7 @@ class PipedSource implements VideoSource {
     for (final dynamic entry in rawVideo) {
       if (entry is! Map) continue;
       final Map<String, dynamic> stream = entry.cast<String, dynamic>();
-      final String? url = _absolute(asString(stream['url']), root);
+      final String? url = webAddress(asString(stream['url']), root);
       if (url == null) continue;
       final String? quality = asString(stream['quality']);
       final int height = heightFromQuality(quality, asInt(stream['height']));
@@ -166,7 +166,7 @@ class PipedSource implements VideoSource {
     for (final dynamic entry in raw) {
       if (entry is! Map) continue;
       final Map<String, dynamic> stream = entry.cast<String, dynamic>();
-      final String? url = _absolute(asString(stream['url']), root);
+      final String? url = webAddress(asString(stream['url']), root);
       if (url == null) continue;
       final String key = asString(stream['audioTrackId']) ??
           asString(stream['audioTrackLocale']) ??
@@ -215,7 +215,7 @@ class PipedSource implements VideoSource {
     for (final dynamic entry in raw) {
       if (entry is! Map) continue;
       final Map<String, dynamic> track = entry.cast<String, dynamic>();
-      final String? url = _absolute(asString(track['url']), root);
+      final String? url = webAddress(asString(track['url']), root);
       if (url == null) continue;
       final String? code = asString(track['code']);
       final String label = asString(track['name']) ?? languageName(code);
@@ -231,13 +231,6 @@ class PipedSource implements VideoSource {
       );
     }
     return result;
-  }
-
-  String? _absolute(String? url, String root) {
-    if (url == null || url.isEmpty) return null;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) return '$root$url';
-    return url;
   }
 
   String _host(String url) {

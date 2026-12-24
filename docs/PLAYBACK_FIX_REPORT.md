@@ -280,3 +280,28 @@ Manual, **Android emulator `zentro_api35` x86_64 (2026-12-15)**:
 | Pre-change backup zip | `6F903800F1330313F2B3BB572B3E86A1635AF3849C1D0C5DC25A758127D13C33` |
 | GasTube source zip | `8684E580876CC9B08A77FCCCC74B2EF00D343F6040629D083DECD5A4CCB73043` |
 | This report | see hash computed after writing (recorded in the delivery message) |
+
+## Update, 2026-12-22 (1.3.1)
+
+What broke since, why, and what changed.
+
+- **403 and "No host specified in URI" from direct extraction.** YouTube gives
+  the Android and iOS clients addresses that it then answers with 403 for most
+  videos (6 of 8 tried), and the package's fallback client gets streams without
+  an address. `explode_source.dart` now asks as the VISIONOS client: 8 of 8
+  videos, about 1 s, no JavaScript solver. The first failure is the one reported.
+- **A video jumped to its end on Android.** Seen with `dQw4w9WgXcQ`, but it had
+  nothing to do with 4K: a Piped proxy won the race with its only stream, 360p.
+  That proxy honours `Range: bytes=0-1023`, which the check used, and ignores
+  `bytes=N-`, which libmpv sends. On Android libmpv seeks back when the picture
+  gets its surface, fails, and reports the end of the file.
+  - The check now asks the way libmpv does and wants 206.
+  - An "end" more than 10 s before the end of the video counts as a failure of
+    the source, and the player goes on with another one from the same place.
+- **Low quality.** A source with nothing above 360p could win by being first.
+  It now waits up to 3 s for a better one.
+- **Live broadcasts.** The package fails on a running broadcast, so the player
+  gets the HLS address, the best variant only. Given the whole playlist, libmpv
+  did not start one of the two broadcasts tried, which offers subtitles.
+- **Cost of the stricter check.** If a proxy without seeking is the only source
+  left, the video does not play; before, it could play on Windows.

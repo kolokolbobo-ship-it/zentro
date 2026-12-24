@@ -24,6 +24,9 @@ final StateProvider<LibraryTab?> _requestedTabProvider = StateProvider<LibraryTa
   (Ref ref) => null,
 );
 
+/// The tab on screen, so that the menu can point at it.
+final StateProvider<LibraryTab> libraryTabProvider = StateProvider<LibraryTab>((Ref ref) => LibraryTab.history);
+
 void openLibrary(BuildContext context, WidgetRef ref, LibraryTab tab) {
   ref.read(_requestedTabProvider.notifier).state = tab;
   context.go('/library');
@@ -53,7 +56,7 @@ final _historyProvider = FutureProvider.autoDispose<_Part<HistoryEntry>>((Ref re
   );
 });
 
-final _subscriptionsProvider = FutureProvider.autoDispose<List<Channel>>((Ref ref) {
+final subscriptionsProvider = FutureProvider.autoDispose<List<Channel>>((Ref ref) {
   ref.watch(libraryRevisionProvider);
   return ref.watch(libraryRepositoryProvider).subscriptions();
 });
@@ -72,9 +75,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
     initialIndex: ref.read(_requestedTabProvider)?.index ?? 0,
   );
 
+  void _tell() {
+    // Not while the page is being built.
+    Future<void>.microtask(() {
+      if (mounted) ref.read(libraryTabProvider.notifier).state = LibraryTab.values[_tabs.index];
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _tabs.addListener(_tell);
+    _tell();
     ref.listenManual<LibraryTab?>(_requestedTabProvider, (LibraryTab? _, LibraryTab? tab) {
       if (tab == null) return;
       _tabs.index = tab.index;
@@ -293,7 +305,7 @@ class _SubscriptionsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AppStrings strings = context.strings;
-    return ref.watch(_subscriptionsProvider).when(
+    return ref.watch(subscriptionsProvider).when(
       skipLoadingOnReload: true,
       data: (List<Channel> channels) {
         if (channels.isEmpty) {
@@ -338,7 +350,7 @@ class _SubscriptionsTab extends ConsumerWidget {
       },
       loading: () => const _RowsSkeleton(),
       error: (Object error, StackTrace _) =>
-          ZErrorView(error: error, onRetry: () => ref.invalidate(_subscriptionsProvider)),
+          ZErrorView(error: error, onRetry: () => ref.invalidate(subscriptionsProvider)),
     );
   }
 }

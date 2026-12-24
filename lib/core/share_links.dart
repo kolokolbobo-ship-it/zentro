@@ -29,15 +29,22 @@ const String kZentroDownloadUrl = String.fromEnvironment(
 /// only the video id, never an expiring stream URL.
 String zentroVideoLink(String videoId) => '$kZentroShareBase/share/$videoId';
 
-/// Video id handed to a cold-started process via its launch arguments
-/// (Windows protocol activation). Consumed once by the app shell.
-String? pendingZentroVideoId;
+final RegExp _id = RegExp(r'^@?[A-Za-z0-9_-]{1,64}$');
+
+/// Whether [id] can be the id of a video, channel or playlist. Ids from links
+/// become parts of addresses and folder names, so nothing else may get in.
+bool isMediaId(String id) => _id.hasMatch(id);
 
 /// Extracts a video id from an incoming Zentro link, or null if [uri] is not
 /// a Zentro video link we understand. Web links are only accepted from the
 /// configured share host (or the legacy zentro.com host), so a random
 /// site's `/watch?v=` never hijacks playback.
 String? zentroVideoIdFromUri(Uri uri) {
+  final String? id = _videoIdIn(uri);
+  return id != null && isMediaId(id) ? id : null;
+}
+
+String? _videoIdIn(Uri uri) {
   final String? fromQuery = uri.queryParameters['v'];
   final bool isWebScheme = uri.scheme == 'http' || uri.scheme == 'https';
   final String shareHost = Uri.parse(kZentroShareBase).host;

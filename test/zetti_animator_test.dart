@@ -167,4 +167,19 @@ void main() {
       expect(cues.hits.every((Duration hit) => hit < cues.period), isTrue);
     }
   });
+
+  test('both welcome clips play and their lines are bundled in both languages', () {
+    for (final String line in <String>['zetti_welcome', 'zetti_welcome_choice']) {
+      for (final String language in <String>['ru', 'en']) {
+        expect(File('assets/audio/${line}_$language.wav').existsSync(), isTrue);
+      }
+    }
+    for (final ZettiAnimation clip in <ZettiAnimation>[ZettiAnimation.welcome, ZettiAnimation.welcomeChoice]) {
+      expect(zetti.play(clip), isTrue);
+      run(0.5);
+      expect(zetti.current, clip);
+      run(1.5);
+      expect(zetti.current, ZettiAnimation.idle);
+    }
+  });
 }

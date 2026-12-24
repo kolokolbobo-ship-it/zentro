@@ -7,7 +7,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../data/recommendations/feed_builder.dart';
 import '../../data/recommendations/interest_profile.dart';
 import '../../data/repositories/library_repository.dart';
-import '../../data/takeout/takeout_importer.dart';
+import '../../data/library_import/library_importer.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../common/labels.dart';
@@ -38,7 +38,7 @@ final _interestsDataProvider = FutureProvider.autoDispose<_InterestsData>((Ref r
     dismissedCount: await library.dismissedCount(),
     hasImported: (await library.interestSeeds()).isNotEmpty,
     imported: ImportSummary.decode(
-      await ref.watch(databaseProvider).settings.get(TakeoutImporter.summaryKey),
+      await ref.watch(databaseProvider).settings.get(LibraryImporter.summaryKey),
     ),
   );
 });
@@ -117,7 +117,7 @@ class InterestsScreen extends ConsumerWidget {
                       alignment: Alignment.centerLeft,
                       child: OutlinedButton(
                         onPressed: () => change(() async {
-                          await ref.read(databaseProvider).settings.remove(TakeoutImporter.summaryKey);
+                          await ref.read(databaseProvider).settings.remove(LibraryImporter.summaryKey);
                           await library.clearInterestSeeds();
                         }()),
                         child: Text(strings.removeImported),

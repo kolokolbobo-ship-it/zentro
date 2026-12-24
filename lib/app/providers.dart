@@ -84,8 +84,8 @@ final Provider<VideoDetailsLoader> videoDetailsLoaderProvider = Provider<VideoDe
   return loader;
 });
 
-/// Call after a backup, an archive or a Zentro Code was written straight into
-/// the database, so that every screen shows the new data without a restart.
+/// Call after a backup was written straight into the database, so that every
+/// screen shows the new data without a restart.
 Future<void> refreshAfterImport(WidgetRef ref) async {
   final StateController<int> library = ref.read(libraryRevisionProvider.notifier);
   final StateController<int> feed = ref.read(recommendationsRevisionProvider.notifier);
@@ -112,6 +112,7 @@ final Provider<PlaybackController> playbackControllerProvider = Provider<Playbac
     final PlaybackController controller = PlaybackController(
       sourceManager: ref.watch(sourceManagerProvider),
       autoplay: ref.read(initialSettingsProvider).autoplay,
+      audioLanguage: ref.read(initialSettingsProvider).spokenLanguage,
     );
     ref.onDispose(controller.dispose);
     return controller;
@@ -170,6 +171,7 @@ class SettingsController extends StateNotifier<AppSettings> {
   Future<bool> setBackgroundPlayback(bool value) =>
       update(state.copyWith(backgroundPlayback: value));
   Future<bool> setZettiSound(bool value) => update(state.copyWith(zettiSound: value));
+  Future<bool> setAudioLanguage(String value) => update(state.copyWith(audioLanguage: value));
   Future<bool> resetRecommendationProfile() =>
       update(state.copyWith(recommendationResetAtMs: DateTime.now().millisecondsSinceEpoch));
 }

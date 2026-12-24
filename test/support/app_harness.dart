@@ -11,6 +11,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:zentro/app/app.dart';
 import 'package:zentro/app/providers.dart';
 import 'package:zentro/app/router.dart';
+import 'package:zentro/app/youtube_transfer_controller.dart';
 import 'package:zentro/core/cancellation.dart';
 import 'package:zentro/core/constants.dart';
 import 'package:zentro/data/local/app_database.dart';
@@ -20,6 +21,9 @@ import 'package:zentro/data/youtube/data_source.dart';
 import 'package:zentro/data/youtube/models.dart';
 import 'package:zentro/playback/playback_models.dart';
 import 'package:zentro/playback/player_controller.dart';
+import 'package:zentro/playback/sources/source_utils.dart';
+
+import 'fake_youtube.dart';
 
 /// A catalog without a network. Titles are long on purpose.
 class FakeCatalog implements YouTubeDataSource {
@@ -106,6 +110,9 @@ class FakePlayback extends ChangeNotifier implements PlaybackController {
   bool autoplay = true;
 
   @override
+  String audioLanguage = originalAudio;
+
+  @override
   String? get videoId => null;
 
   @override
@@ -166,7 +173,7 @@ class AppHarness {
     return AppDatabase.open(
       // A file of its own: in-memory databases share one instance, and two
       // devices must not.
-      path: '${Directory.systemTemp.createTempSync('zentro_takeout_test').path}/zentro.db',
+      path: '${Directory.systemTemp.createTempSync('zentro_app_test').path}/zentro.db',
       // Widget tests run on a fake clock, which another isolate would not see.
       factory: databaseFactoryFfiNoIsolate,
     );
@@ -214,6 +221,8 @@ class AppHarness {
             initialSettingsProvider.overrideWithValue(settings),
             dataSourceProvider.overrideWithValue(catalog),
             playbackControllerProvider.overrideWithValue(FakePlayback()),
+            // Without one there is no offer after the welcome either.
+            youTubeSessionProvider.overrideWithValue(FakeYouTube(available: false)),
             ...overrides,
           ],
           child: const ZentroApp(),
@@ -274,7 +283,7 @@ class AppHarness {
     dotAll: true,
   );
   static final RegExp _names = RegExp(
-    r'\b(Zentro|Code|YouTube|Music|Google|Takeout|ZIP|JSON|HTML|CSV|Shorts|LIVE|Zetti|Ctrl|GitHub|QR|Wi-Fi|PiP|English|Enter|takeout.google.com)\b',
+    r'\b(Zentro|ZENTRO|YouTube|Music|Google|Shorts|LIVE|Zetti|Ctrl|GitHub|QR|Wi-Fi|PiP|English|Enter)\b',
   );
 
   void checkLanguage(String place) {
@@ -288,7 +297,8 @@ class AppHarness {
         _ => null,
       };
       if (text == null) continue;
-      if (supportedLanguages.containsValue(text)) continue;
+      // Languages are called by their own names.
+      if (supportedLanguages.containsValue(text) || audioLanguages.map(languageName).contains(text)) continue;
       final String rest = text.replaceAll(_invented, '').replaceAll(_names, '');
       if (RegExp('[A-Za-z]{3,}').hasMatch(rest)) untranslated.add('$place: $text');
     }

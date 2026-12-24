@@ -1,6 +1,6 @@
 import 'dart:ui' show PointerDeviceKind;
 
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,31 +21,6 @@ class ZentroApp extends ConsumerStatefulWidget {
 }
 
 class _ZentroAppState extends ConsumerState<ZentroApp> {
-  static const MethodChannel _deepLinks = MethodChannel('app.zentro/deep_links');
-
-  @override
-  void initState() {
-    super.initState();
-    // Warm-start deep links (app already running): the native side
-    // forwards onNewIntent URIs here; cold starts go through go_router's
-    // redirect in router.dart instead.
-    _deepLinks.setMethodCallHandler((MethodCall call) async {
-      if (call.method != 'open') return;
-      final Uri? uri = Uri.tryParse('${call.arguments ?? ''}');
-      if (uri == null) return;
-      final String? target = deepLinkTarget(uri);
-      if (target != null) {
-        ref.read(routerProvider).go(target);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _deepLinks.setMethodCallHandler(null);
-    super.dispose();
-  }
-
   ThemeMode _themeMode(ThemePreference preference) {
     return switch (preference) {
       ThemePreference.system => ThemeMode.system,
@@ -57,6 +32,10 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
   @override
   Widget build(BuildContext context) {
     final AppSettings settings = ref.watch(settingsControllerProvider);
+    ref.listen<String>(
+      settingsControllerProvider.select((AppSettings s) => s.spokenLanguage),
+      (String? _, String next) => ref.read(playbackControllerProvider).audioLanguage = next,
+    );
     ref.listen<bool>(
       settingsControllerProvider.select((AppSettings s) => s.autoplay),
       (bool? _, bool next) => ref.read(playbackControllerProvider).autoplay = next,

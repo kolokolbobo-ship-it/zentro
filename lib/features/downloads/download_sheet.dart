@@ -69,18 +69,28 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
     }
   }
 
+  /// The voice-over from Settings, or the original.
+  PlaybackAudioTrack? _audio(PlaybackSourceResult result) =>
+      result.audioTrackFor(ref.read(settingsControllerProvider).spokenLanguage);
+
+  /// The sound to save beside [quality], when its own is not enough.
+  PlaybackAudioTrack? _audioFor(PlaybackSourceResult result, PlaybackQuality quality) {
+    final PlaybackAudioTrack? track = _audio(result);
+    return track != null && quality.hasAudio && !result.isVoiceOver(track) ? null : track;
+  }
+
   Future<void> _loadSizes(PlaybackSourceResult result) async {
     final PlaybackSourceResult? r = _result;
     if (r == null) return;
     // A video-only quality is saved together with a separate audio file, so
     // the size shown has to include both.
-    final PlaybackAudioTrack? audio = r.defaultAudioTrack;
+    final PlaybackAudioTrack? audio = _audio(r);
     final Future<int?> audioSize = audio == null ? Future<int?>.value(0) : _size(audio.url);
     await Future.wait(<Future<void>>[
       for (final PlaybackQuality q in r.qualities)
         () async {
           final int? video = await _size(q.url);
-          final int? extra = q.hasAudio ? 0 : await audioSize;
+          final int? extra = _audioFor(r, q) == null ? 0 : await audioSize;
           if (!mounted) return;
           setState(() => _sizes[q.id] = video == null || extra == null ? null : video + extra);
         }(),
@@ -165,7 +175,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                     final String meta = <String>[
                       if (q.detailLabel.isNotEmpty) q.detailLabel,
                       sizeText,
-                    ].join(' · ');
+                    ].join(', ');
                     return ListTile(
                       leading: Icon(
                         done
@@ -186,7 +196,7 @@ class _DownloadSheetState extends ConsumerState<_DownloadSheet> {
                               await ref.read(downloadManagerProvider).enqueue(
                                 video: widget.video,
                                 quality: q,
-                                audioTrack: q.hasAudio ? null : _result!.defaultAudioTrack,
+                                audioTrack: _audioFor(_result!, q),
                               );
                               if (!mounted) return;
                               nav.pop();

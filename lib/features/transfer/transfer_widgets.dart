@@ -134,32 +134,6 @@ class TransferCount extends StatelessWidget {
   }
 }
 
-class TransferSwitch extends StatelessWidget {
-  const TransferSwitch({
-    super.key,
-    required this.title,
-    this.subtitle,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SwitchListTile.adaptive(
-      contentPadding: EdgeInsets.zero,
-      value: value,
-      onChanged: onChanged,
-      title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
-    );
-  }
-}
-
 /// A problem (danger) or something worth knowing before going on.
 class TransferNotice extends StatelessWidget {
   const TransferNotice({super.key, required this.text, this.danger = false});
@@ -201,12 +175,10 @@ class TransferNotice extends StatelessWidget {
   }
 }
 
-/// [value] null means the length of the work is not known.
 class TransferProgress extends StatelessWidget {
-  const TransferProgress({super.key, required this.label, this.value, this.detail, this.onCancel});
+  const TransferProgress({super.key, required this.label, this.detail, this.onCancel});
 
   final String label;
-  final double? value;
   final String? detail;
   final VoidCallback? onCancel;
 
@@ -220,7 +192,6 @@ class TransferProgress extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(ZRadius.pill),
           child: LinearProgressIndicator(
-            value: value,
             minHeight: 6,
             backgroundColor: c.surfaceAlt,
             valueColor: AlwaysStoppedAnimation<Color>(c.accent),

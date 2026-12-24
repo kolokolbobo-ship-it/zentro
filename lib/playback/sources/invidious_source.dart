@@ -109,10 +109,7 @@ class InvidiousSource implements VideoSource {
   PlaybackSourceResult _parse(Map<String, dynamic> data, String root, bool liveHint) {
     final bool live = liveHint || asBool(data['liveNow']);
     if (live) {
-      final String? manifest = _absolute(
-        asString(data['hlsUrl']) ?? asString(data['dashUrl']),
-        root,
-      );
+      final String? manifest = webAddress(asString(data['hlsUrl']), root);
       if (manifest == null) {
         throw PlaybackSourceException('This instance has no live manifest.');
       }
@@ -121,7 +118,7 @@ class InvidiousSource implements VideoSource {
         sourceLabel: label,
         videoUrl: manifest,
         isLive: true,
-        isHls: asString(data['hlsUrl']) != null,
+        isHls: true,
       );
     }
 
@@ -133,7 +130,7 @@ class InvidiousSource implements VideoSource {
     for (final dynamic entry in muxed) {
       if (entry is! Map) continue;
       final Map<String, dynamic> stream = entry.cast<String, dynamic>();
-      final String? url = _absolute(asString(stream['url']), root);
+      final String? url = webAddress(asString(stream['url']), root);
       if (url == null) continue;
       final int height = _height(stream);
       final int? fps = asInt(stream['fps']);
@@ -153,12 +150,13 @@ class InvidiousSource implements VideoSource {
       );
     }
 
-    final List<PlaybackAudioTrack> audioTracks = <PlaybackAudioTrack>[];
-    Map<String, dynamic>? bestAudio;
+    // The best sound of every voice-over: taken together, the one with the most
+    // bits could be in any language.
+    final Map<String, Map<String, dynamic>> bestAudio = <String, Map<String, dynamic>>{};
     for (final dynamic entry in adaptive) {
       if (entry is! Map) continue;
       final Map<String, dynamic> stream = entry.cast<String, dynamic>();
-      final String? url = _absolute(asString(stream['url']), root);
+      final String? url = webAddress(asString(stream['url']), root);
       if (url == null) continue;
       final String type = (asString(stream['type']) ?? '').toLowerCase();
       if (type.startsWith('video/')) {
@@ -180,24 +178,17 @@ class InvidiousSource implements VideoSource {
         );
       } else if (type.startsWith('audio/')) {
         final Map<String, dynamic> candidate = Map<String, dynamic>.from(stream)..['url'] = url;
-        if (bestAudio == null || _audioScore(candidate) > _audioScore(bestAudio)) {
-          bestAudio = candidate;
-        }
+        final ({String? language, String? kind}) tags = audioTags(url);
+        final String key = tags.language == null ? 'default' : '${tags.language}.${tags.kind}';
+        final Map<String, dynamic>? current = bestAudio[key];
+        if (current == null || _audioScore(candidate) > _audioScore(current)) bestAudio[key] = candidate;
       }
     }
 
-    if (bestAudio != null) {
-      final int? bitrate = asInt(bestAudio['bitrate']);
-      audioTracks.add(
-        PlaybackAudioTrack(
-          id: 'default',
-          label: '',
-          url: bestAudio['url'] as String,
-          bitrate: bitrate,
-          isDefault: true,
-        ),
-      );
-    }
+    final List<PlaybackAudioTrack> audioTracks = <PlaybackAudioTrack>[
+      for (final MapEntry<String, Map<String, dynamic>> entry in bestAudio.entries)
+        _audioTrack(entry.key, entry.value, only: bestAudio.length == 1),
+    ];
 
     final List<PlaybackQuality> qualities = dedupeQualities(
       candidates,
@@ -214,6 +205,22 @@ class InvidiousSource implements VideoSource {
       qualities: qualities,
       audioTracks: audioTracks,
       subtitles: _subtitles(data['captions'], root),
+    );
+  }
+
+  PlaybackAudioTrack _audioTrack(String key, Map<String, dynamic> stream, {required bool only}) {
+    final String url = stream['url'] as String;
+    final ({String? language, String? kind}) tags = audioTags(url);
+    final bool original = tags.kind == 'original';
+    return PlaybackAudioTrack(
+      id: key,
+      label: tags.language == null ? '' : languageName(tags.language),
+      languageCode: tags.language,
+      url: url,
+      bitrate: asInt(stream['bitrate']),
+      isDefault: only || original || key == 'default',
+      isOriginal: original,
+      isDescriptive: tags.kind == 'descriptive',
     );
   }
 
@@ -256,7 +263,7 @@ class InvidiousSource implements VideoSource {
     for (final dynamic entry in raw) {
       if (entry is! Map) continue;
       final Map<String, dynamic> track = entry.cast<String, dynamic>();
-      final String? url = _absolute(asString(track['url']), root);
+      final String? url = webAddress(asString(track['url']), root);
       if (url == null) continue;
       final String? code = asString(track['language_code']) ?? asString(track['languageCode']);
       final String label = asString(track['label']) ?? languageName(code);
@@ -270,13 +277,6 @@ class InvidiousSource implements VideoSource {
       );
     }
     return result;
-  }
-
-  String? _absolute(String? url, String root) {
-    if (url == null || url.isEmpty) return null;
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) return '$root$url';
-    return url;
   }
 
   String _host(String url) {

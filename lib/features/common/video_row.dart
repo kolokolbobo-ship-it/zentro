@@ -67,7 +67,7 @@ class VideoListRow extends StatelessWidget {
                             value: progress.clamp(0, 1).toDouble(),
                             minHeight: 3,
                             backgroundColor: Colors.black26,
-                            valueColor: AlwaysStoppedAnimation<Color>(c.accent),
+                            valueColor: AlwaysStoppedAnimation<Color>(ZScheme.dark.watched),
                           ),
                         ),
                     ],
@@ -94,7 +94,7 @@ class VideoListRow extends StatelessWidget {
                         note!
                       else if (video.duration > Duration.zero)
                         formatDuration(video.duration),
-                    ].join('  ·  '),
+                    ].join(', '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
@@ -113,7 +113,7 @@ class VideoListRow extends StatelessWidget {
               tooltip: strings.more,
               visualDensity: VisualDensity.compact,
               onPressed: onMore,
-              icon: const Icon(Icons.more_horiz_rounded, size: 19),
+              icon: const Icon(Icons.more_vert_rounded, size: 19),
             ),
           ],
         ),

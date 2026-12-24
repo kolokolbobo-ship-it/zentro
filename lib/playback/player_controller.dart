@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'playback_diagnostics.dart';
+import 'engine_limits.dart';
 import 'playback_models.dart';
 import 'source_manager.dart';
 
@@ -36,8 +37,11 @@ VideoControllerConfiguration _videoControllerConfiguration() {
 /// a different video reuses them, which avoids leaking native decoders when the
 /// user moves between videos and into the mini player.
 class PlaybackController extends ChangeNotifier {
-  PlaybackController({required this._sourceManager, this.autoplay = true}) {
+  PlaybackController({required this._sourceManager, this.autoplay = true, this._audioLanguage = originalAudio}) {
     _player = Player();
+    _limited = limitEngine(_player);
+    // Whoever opens a video waits for it, and hears of a failure there.
+    _limited.ignore();
     _videoController = VideoController(
       _player,
       configuration: _videoControllerConfiguration(),
@@ -56,7 +60,18 @@ class PlaybackController extends ChangeNotifier {
   /// Whether a video starts by itself. Follows the setting while the app runs.
   bool autoplay;
 
+  /// The voice-over to take where a video has one: `original` or a language.
+  String _audioLanguage;
+  String get audioLanguage => _audioLanguage;
+  set audioLanguage(String value) {
+    if (value == _audioLanguage) return;
+    _audioLanguage = value;
+    // A video that is already playing follows, unless its viewer chose.
+    if (_ready && _selectedAudioId == null && _audioTracks.length > 1) unawaited(selectAudio(null));
+  }
+
   late final Player _player;
+  late final Future<void> _limited;
 
   /// What the viewer wants, whatever the engine is doing at the moment: a
   /// stream that dies before its first frame must not turn into a pause, or
@@ -126,6 +141,7 @@ class PlaybackController extends ChangeNotifier {
         selectedQualityId: _selectedQualityId,
         audioTracks: _audioTracks,
         selectedAudioId: _selectedAudioId,
+        activeAudio: _activeAudio,
         subtitles: _subtitles,
         selectedSubtitleId: _selectedSubtitleId,
         fit: _fit,
@@ -155,6 +171,10 @@ class PlaybackController extends ChangeNotifier {
       }),
       _player.stream.completed.listen((bool value) {
         if (_loading) return;
+        if (value && _brokeOff) {
+          _onEngineError('The stream ended before the video did.');
+          return;
+        }
         if (value) {
           _completed = true;
           _playing = false;
@@ -202,6 +222,10 @@ class PlaybackController extends ChangeNotifier {
       _player.stream.error.listen(_onEngineError),
     ]);
   }
+
+  /// A server that stops sending looks to libmpv like the end of the file.
+  bool get _brokeOff =>
+      !(_result?.isLive ?? false) && _duration > Duration.zero && _duration - _position > const Duration(seconds: 10);
 
   /// Resolves and opens [videoId]. Safe to call again when the user navigates
   /// between videos; the previous stream is stopped first.
@@ -332,18 +356,25 @@ class PlaybackController extends ChangeNotifier {
   }
 
   void _applyResult(PlaybackSourceResult result) {
+    // The voice-over chosen for this video outlives a change of source.
+    final PlaybackAudioTrack? chosen = _selectedAudioTrack;
+    final bool silent = _selectedAudioId == 'off';
     _result = result;
     _diag('source_selected', sourceId: result.sourceId);
     _qualities = result.qualities;
     _audioTracks = result.audioTracks;
     _subtitles = result.subtitles;
     _selectedQualityId = result.bestQuality?.id;
-    _selectedAudioId = null;
+    _selectedAudioId = silent ? 'off' : (chosen == null ? null : result.matching(chosen)?.id);
     _selectedSubtitleId = null;
     _duration = Duration.zero;
     _position = Duration.zero;
     _completed = false;
   }
+
+  /// What is heard: the choice for this video, or else the setting.
+  PlaybackAudioTrack? get _activeAudio =>
+      _selectedAudioId == 'off' ? null : _selectedAudioTrack ?? _result?.audioTrackFor(_audioLanguage);
 
   Future<void> _open({
     required int generation,
@@ -363,6 +394,7 @@ class PlaybackController extends ChangeNotifier {
     final String url = quality?.url ?? result.videoUrl;
     _diag('media_open_started', sourceId: result.sourceId);
     try {
+      await _limited;
       // The start is part of the request: a seek sent before the stream has
       // loaded is lost, and the video would begin from zero.
       await _player.open(
@@ -371,7 +403,7 @@ class PlaybackController extends ChangeNotifier {
       );
       if (_disposed || generation != _generation) return;
 
-      await _applyAudioTrack(quality, wait: true);
+      await _applyAudioTrack(quality, wait: true, at: startAt);
       await _applySubtitle();
       if (startAt > Duration.zero) _position = startAt;
       await _player.setRate(_rate);
@@ -390,7 +422,7 @@ class PlaybackController extends ChangeNotifier {
     }
   }
 
-  Future<void> _applyAudioTrack(PlaybackQuality? quality, {required bool wait}) async {
+  Future<void> _applyAudioTrack(PlaybackQuality? quality, {required bool wait, required Duration at}) async {
     final PlaybackSourceResult? result = _result;
     if (result == null) return;
 
@@ -399,26 +431,25 @@ class PlaybackController extends ChangeNotifier {
       return;
     }
 
-    final PlaybackAudioTrack? explicit = _selectedAudioTrack;
-    if (explicit != null) {
-      if (wait) {
-        await Future<void>.delayed(const Duration(milliseconds: 120));
-      }
-      await _player.setAudioTrack(AudioTrack.uri(explicit.url, title: explicit.label));
-      return;
-    }
-
-    if (quality != null && quality.hasAudio) {
+    final PlaybackAudioTrack? track = _activeAudio;
+    // The sound inside the picture's stream is the original. After a voice-over
+    // (no [wait]) the original comes from its own stream: the engine's automatic
+    // choice could stay with the track that was added.
+    if (quality != null && quality.hasAudio && (track == null || wait && !result.isVoiceOver(track))) {
       await _player.setAudioTrack(AudioTrack.auto());
       return;
     }
-
-    final PlaybackAudioTrack? fallback = result.defaultAudioTrack;
-    if (fallback == null) return;
+    if (track == null) return;
     if (wait) {
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
-    await _player.setAudioTrack(AudioTrack.uri(fallback.url, title: fallback.label));
+    final int generation = _generation;
+    await _player.setAudioTrack(AudioTrack.uri(track.url, title: track.label));
+    // A sound stream added in the middle is read from its beginning, at the
+    // slow pace YouTube gives to such requests: the picture would wait for
+    // minutes, or go on in silence. Going to the same place once more moves the
+    // sound there at once.
+    if (at > Duration.zero && !_disposed && generation == _generation && !result.isLive) await _player.seek(at);
   }
 
   Future<void> _applySubtitle() async {
@@ -480,7 +511,7 @@ class PlaybackController extends ChangeNotifier {
     _selectedAudioId = audioId;
     _notify();
     try {
-      await _applyAudioTrack(_selectedQuality, wait: false);
+      await _applyAudioTrack(_selectedQuality, wait: false, at: _position);
     } catch (error) {
       _errorDetail = error.toString();
       _notify();
@@ -772,6 +803,7 @@ class PlaybackSnapshot {
     this.videoId,
     this.selectedQualityId,
     this.selectedAudioId,
+    this.activeAudio,
     this.selectedSubtitleId,
     this.sourceId,
     this.sourceLabel,
@@ -792,6 +824,9 @@ class PlaybackSnapshot {
   final String? selectedQualityId;
   final List<PlaybackAudioTrack> audioTracks;
   final String? selectedAudioId;
+
+  /// The voice-over that plays, chosen by the viewer or by the setting.
+  final PlaybackAudioTrack? activeAudio;
   final List<PlaybackSubtitle> subtitles;
   final String? selectedSubtitleId;
   final PlayerFit fit;

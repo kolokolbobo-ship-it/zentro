@@ -325,6 +325,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     ref.listen<int>(searchFocusRequestProvider, (int? previous, int next) {
       if (next > 0) _focus.requestFocus();
     });
+    // The home page has a search field of its own.
+    ref.listen<String>(searchControllerProvider.select((SearchState s) => s.text), (String? _, String next) {
+      if (next.isNotEmpty && next != _controller.text) _controller.text = next;
+    });
     return CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: <Widget>[
@@ -337,7 +341,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   child: TextField(
                     controller: _controller,
                     focusNode: _focus,
-                    autofocus: true,
+                    // Someone who came with a question wants the answers, not the keyboard.
+                    autofocus: !state.hasSearched,
                     textInputAction: TextInputAction.search,
                     onSubmitted: (_) => _submit(),
                     decoration: InputDecoration(
@@ -688,7 +693,7 @@ class _KindChip extends StatelessWidget {
         selected: selected,
         onSelected: (_) => onTap(),
         labelStyle: TextStyle(
-          color: selected ? c.bg : c.textSecondary,
+          color: selected ? Colors.white : c.textSecondary,
           fontWeight: FontWeight.w600,
           fontSize: 12.5,
         ),

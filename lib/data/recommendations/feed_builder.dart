@@ -3,6 +3,7 @@ import 'dart:async';
 import '../repositories/catalog_repository.dart';
 import '../repositories/library_repository.dart';
 import '../settings/app_settings.dart';
+import 'topic_classifier.dart';
 import '../youtube/models.dart';
 import 'interest_profile.dart';
 import 'recommendation_engine.dart';
@@ -25,7 +26,8 @@ const Duration _poolTimeout = Duration(seconds: 7);
 ///
 /// Returns null when personalization is off or there are no signals, so
 /// callers can fall back to plain trending. [excludeIds] removes specific
-/// videos (e.g. the one currently playing on the watch page).
+/// videos (e.g. the one currently playing on the watch page). [fromYouTube]
+/// are the recommendations brought over from the person's YouTube, best first.
 Future<List<Video>?> buildPersonalizedFeed({
   required CatalogRepository catalog,
   required LibraryRepository library,
@@ -33,8 +35,58 @@ Future<List<Video>?> buildPersonalizedFeed({
   required String region,
   Set<String> excludeIds = const <String>{},
   int limit = 24,
+  List<Video> fromYouTube = const <Video>[],
 }) async {
   if (!settings.personalization) return null;
+  List<Video> youtube = const <Video>[];
+  if (fromYouTube.isNotEmpty) {
+    final Set<String> skip = <String>{
+      ...await library.watchedVideoIds(),
+      ...await library.dismissedVideoIds(),
+      ...excludeIds,
+    };
+    final Set<String> blocked = await library.blockedCategoryIds();
+    youtube = <Video>[
+      for (final Video v in fromYouTube)
+        if (!skip.contains(v.id) &&
+            !v.isShort &&
+            !blocked.contains(v.categoryId ?? TopicClassifier.classify(v.title)))
+          v,
+    ];
+  }
+  List<Video>? own;
+  try {
+    own = await _ownFeed(catalog, library, settings, region, excludeIds, limit);
+  } catch (_) {
+    // The catalog being away is no reason to hide what is already here.
+    if (youtube.isEmpty) rethrow;
+  }
+  return youtube.isEmpty ? own : blendFeeds(youtube, own ?? const <Video>[]);
+}
+
+/// Two recommendations of YouTube, then one of Zentro's own, so that the feed
+/// still learns from what is watched here.
+List<Video> blendFeeds(List<Video> youtube, List<Video> own) {
+  final Map<String, Video> feed = <String, Video>{};
+  final Iterator<Video> mine = own.iterator;
+  for (final (int i, Video v) in youtube.indexed) {
+    feed.putIfAbsent(v.id, () => v);
+    if (i.isOdd && mine.moveNext()) feed.putIfAbsent(mine.current.id, () => mine.current);
+  }
+  while (mine.moveNext()) {
+    feed.putIfAbsent(mine.current.id, () => mine.current);
+  }
+  return feed.values.toList();
+}
+
+Future<List<Video>?> _ownFeed(
+  CatalogRepository catalog,
+  LibraryRepository library,
+  AppSettings settings,
+  String region,
+  Set<String> excludeIds,
+  int limit,
+) async {
   final InterestProfile profile = await loadInterestProfile(library, settings);
   if (!profile.hasSignals) return null;
 

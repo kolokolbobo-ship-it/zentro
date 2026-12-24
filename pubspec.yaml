@@ -1,7 +1,7 @@
 name: zentro
 description: "Zentro - a local-first video app for Windows and Android."
 publish_to: "none"
-version: 1.2.0+3
+version: 1.4.0+6
 
 environment:
   sdk: ^3.14.0
@@ -37,7 +37,6 @@ dependencies:
   connectivity_plus: ^7.3.2
   package_info_plus: ^10.2.2
   wakelock_plus: ^1.8.2
-  win32: ^6.4.0
   qr_flutter: ^4.1.0
   share_plus: ^13.3.1
   app_links: ^7.2.2
@@ -47,8 +46,7 @@ dependencies:
   flutter_scene: ^0.24.6
   hooks: ^2.2.0
   vector_math: ^2.4.3
-  archive: ^4.7.1
-  cryptography: ^2.9.0
+  image: ^4.13.1
 
 dev_dependencies:
   integration_test:
@@ -69,27 +67,28 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/
-    - assets/branding/concepts/
     - assets/audio/
+    - assets/certs/
     - assets/zetti3d/zetti.glb
     - flutter_scene_generated/
+    - LICENSE
+    - licenses/
   fonts:
-    - family: Manrope
+    - family: Wix Madefor Display
       fonts:
-        - asset: assets/fonts/Manrope-Variable.ttf
-    - family: Sora
+        - asset: assets/fonts/WixMadeforDisplay-Variable.ttf
+    - family: Wix Madefor Text
       fonts:
-        - asset: assets/fonts/Sora-Variable.ttf
+        - asset: assets/fonts/WixMadeforText-Variable.ttf
 
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: false
   image_path: "assets/branding/zentro-appicon-1024.png"
-  adaptive_icon_background: "#0B0E14"
+  adaptive_icon_background: "#6A3BF5"
   adaptive_icon_foreground: "assets/branding/zentro-adaptive-foreground-1024.png"
   adaptive_icon_monochrome: "assets/branding/zentro-adaptive-monochrome-1024.png"
   min_sdk_android: 29
+  # tool/brand draws the Windows icon in nine sizes; this tool makes only one.
   windows:
-    generate: true
-    image_path: "assets/branding/zentro-appicon-256.png"
-    icon_size: 256
+    generate: false

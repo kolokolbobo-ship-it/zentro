@@ -45,8 +45,9 @@ search come from a keyless chain — a local YouTube.js (InnerTube) sidecar
 first, then public Piped/Invidious instances, then direct InnerTube browse —
 so there is **no API key and no quota**. Playback streams are resolved by a
 modular source layer (Invidious → Piped → direct extraction) with ordered
-fallback. It has no backend, no accounts and no telemetry. Everything you
-save lives in a local SQLite database on your device.
+fallback. There is no telemetry. Everything you save lives in a local SQLite
+database on your device. There is no account: a nickname and a picture, if you
+want them, stay on the device too.
 
 > Zentro is an independent client. It is not affiliated with or endorsed by
 > YouTube or Google.
@@ -75,12 +76,15 @@ save lives in a local SQLite database on your device.
   and a MediaSession media notification with background playback on Android,
   floating mini-window on Windows
 - Local library: history, liked videos, playlists, subscriptions, downloads
-- **Import from YouTube**: reads a Google Takeout ZIP on the device (watch and
-  search history, subscriptions, playlists) and builds a starting interest
-  profile. It is not a copy of Google's recommendation algorithm
-- **Zentro Code**: the whole profile in one encrypted `.zentro` file, to move
-  it to another device without an account or a server
-- Backup and restore as plain, unencrypted JSON
+- **Transfer of recommendations**: sign in to YouTube in a separate window and
+  bring your home page, subscriptions, history, likes and playlists to Zentro.
+  It is not a copy of YouTube's algorithm. Unofficial, so it can break; see
+  [`docs/YOUTUBE_TRANSFER.md`](docs/YOUTUBE_TRANSFER.md)
+- **Local profile**: a nickname and a picture, chosen in the welcome window or in
+  Settings. No email, no server
+- **Voice-over**: for videos that their authors dubbed, choose the language in the
+  player, or once in Settings (original, the interface language, or any other)
+- Backup and restore as plain, unencrypted JSON, also to move to another device
 - Interface in 13 languages, switched without a restart
 - Adaptive UI: desktop sidebar, tablet rail, phone bottom navigation
 
@@ -111,7 +115,7 @@ npm.cmd install --ignore-scripts
 npm.cmd run build:esm
 cd ..\..\
 
-# run the sidecar (listens on 0.0.0.0:8911, PORT/HOST env overridable)
+# run the sidecar (listens on 127.0.0.1:8911, PORT/HOST env overridable)
 node tool\innertube_server\server.mjs
 ```
 
@@ -124,7 +128,8 @@ The app talks to `ZENTRO_INNERTUBE_URL` (default `http://127.0.0.1:8911`):
 - Windows: default works as-is (sidecar on the same machine).
 - Android emulator: build/run with
   `--dart-define=ZENTRO_INNERTUBE_URL=http://10.0.2.2:8911`.
-- Real Android device: run the sidecar on a PC on the same network and use
+- Real Android device: run the sidecar on a PC on the same network with
+  `HOST=0.0.0.0` for that run only, and use
   its LAN address, e.g. `--dart-define=ZENTRO_INNERTUBE_URL=http://192.168.1.50:8911`.
 
 The sidecar is a dev/local tool: anyone who can reach the port can use it.
@@ -187,18 +192,19 @@ lib/
     youtube/    models, YouTubeDataSource interface,
                 youtubejs_data_source (sidecar + fallback composite),
                 piped_invidious_data_source (Piped/Invidious/innertube browse)
-    local/      SQLite schema (v3), DAOs (videos, channels, library, cache,
+    local/      SQLite schema (v6), DAOs (videos, channels, library, cache,
                 settings, downloads, likes, interests)
     recommendations/  on-device interest profile + ranking engine
     downloads/  offline download queue (pause/resume, storage accounting)
     repositories/  catalog and library use cases
     backup/     JSON export/import
-    takeout/    Google Takeout reader (isolate) and importer
-    zentro_code/  encrypted profile file: container, payload, service
+    profile/    nickname and picture; brings libraries of former accounts together
+    library_import/  writes a YouTube library into Zentro, works out interests
+    youtube_account/  the YouTube sign-in window and what it reads
   playback/     player controller (MediaKit), source manager, sources,
                 audio_service MediaSession bridge, mini-player
-  features/     home, search, video, channel, library, settings, interests,
-                transfer (YouTube import, Zentro Code)
+  features/     profile (welcome, editor), home, search, video, channel, library, settings, interests,
+                transfer (YouTube)
   design/       tokens, themes, components, logo
 third_party/
   YouTube.js/       youtubei.js sources (MIT), sidecar dependency
@@ -224,27 +230,11 @@ tool/
 - **Failures:** typed `AppFailure` values map network/timeout/not-found/
   storage problems to human messages.
 
-## Zentro Code format
-
-`ZNTRCODE` + format version (u16) + header length (u32) + JSON header +
-encrypted body + SHA-256 of everything before it.
-
-- The key is derived from the user's password with Argon2id (64 MiB, 3 passes,
-  a random salt per file). Neither the password nor the key is stored anywhere:
-  a forgotten password cannot be recovered.
-- The body is gzipped JSON sealed with XChaCha20-Poly1305. The header is
-  authenticated too, so changing any byte is detected.
-- A newer format version is refused with a clear message. Sizes and key
-  parameters are limited before any heavy work.
-- Importing runs in one database transaction: cancelling or failing leaves the
-  existing profile as it was.
-
-Watch history is included only if the user turns it on. Cache, downloaded
-files and access tokens are never included.
-
 ## Privacy
 
-- No accounts, sign-in, analytics, crash reporting, or telemetry.
+- There is no account and no server of Zentro's own. The profile, history,
+  playlists and settings stay on the device.
+- No analytics, crash reporting, or telemetry.
 - No ad blocking, DRM circumvention, authentication bypass or paid-content
   access. Playback resolves the public streams that YouTube serves to its
   web player; that extraction is unofficial and may break.
@@ -285,14 +275,15 @@ Manual smoke matrix is documented in [`docs/TESTING.md`](docs/TESTING.md).
 - Live playback depends on a source returning streams for the live video.
 - Quality/audio/subtitle availability varies by video and source.
 - The release keystore is not included; supply your own before publishing.
-- No comments, casting or Google account features.
+- No comments or casting. YouTube is connected read-only, and Google does not
+  share watch history, Watch later or the home page.
 - Translations other than Russian and English were not proofread by native
   speakers.
 
 ## Brand and licenses
 
 The Zentro name, logo and icon assets in `assets/branding/` are original work
-for this project. Fonts: Sora and Manrope (SIL Open Font License).
+for this project. Font: Wix Madefor (SIL Open Font License).
 
 Zentro is distributed under the **GNU General Public License v3.0**; the full
 text is in [`LICENSE`](LICENSE). This is required because the playback
@@ -300,7 +291,7 @@ subsystem was ported from **GasTube** (GPL-3.0). [`NOTICE.md`](NOTICE.md)
 records that provenance and the licenses of added dependencies. Vendored
 components keep their own licenses: **youtubei.js** (`third_party/YouTube.js`,
 MIT — see its `LICENSE`) and **audio_service** (`third_party/audio_service`,
-BSD-3-Clause, with local Flutter 3.50 patches described inline). If you
+MIT, with local Flutter 3.50 patches described inline). If you
 distribute a modified build you must follow GPL-3.0, including providing the
 corresponding source.
 

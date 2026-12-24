@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
+  "youtube_session.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
   "Runner.rc"
   "runner.exe.manifest"
@@ -35,6 +36,23 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# Microsoft's WebView2 SDK (BSD-3-Clause), for signing in to YouTube. The loader
+# is linked in; the browser itself is part of Windows 11 and of current
+# Windows 10.
+include(FetchContent)
+if(POLICY CMP0135)
+  cmake_policy(SET CMP0135 NEW)
+endif()
+FetchContent_Declare(webview2
+  URL "https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/1.0.4402.50"
+  URL_HASH SHA256=ce932a5fc2e49a050839434eec3d31f8ff0b7cb8e2ffcc79cb541b256f4b1f2b
+  DOWNLOAD_NAME webview2.zip
+)
+FetchContent_MakeAvailable(webview2)
+target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${webview2_SOURCE_DIR}/build/native/include")
+target_link_libraries(${BINARY_NAME} PRIVATE
+  "${webview2_SOURCE_DIR}/build/native/x64/WebView2LoaderStatic.lib" "version.lib")
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

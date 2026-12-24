@@ -13,6 +13,7 @@ import '../design/tokens.dart';
 import '../features/video/zetti_loading_overlay.dart';
 import '../playback/playback_models.dart';
 import '../playback/player_controller.dart';
+import 'sources/source_utils.dart';
 
 /// Zentro's player surface. It renders the MediaKit video texture and a fully
 /// custom control layer built from Zentro's tokens; no media_kit controls or
@@ -238,14 +239,14 @@ class _PlayerViewState extends State<PlayerView> {
     return Icons.volume_up_rounded;
   }
 
-  Future<void> _openSettings() async {
+  Future<void> _openSettings({bool audioOnly = false}) async {
     _hideTimer?.cancel();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       barrierColor: Colors.black54,
-      builder: (BuildContext context) => _PlayerSettingsSheet(controller: widget.controller),
+      builder: (BuildContext context) => _PlayerSettingsSheet(controller: widget.controller, audioOnly: audioOnly),
     );
     if (!mounted) return;
     _showControls();
@@ -424,6 +425,7 @@ class _PlayerViewState extends State<PlayerView> {
                       _scheduleHide();
                     },
                     onOpenSettings: _openSettings,
+                    onOpenAudio: () => unawaited(_openSettings(audioOnly: true)),
                     onToggleFullscreen: widget.onToggleFullscreen,
                     onSeekRelative: (int delta) =>
                         unawaited(widget.controller.seekBy(Duration(seconds: delta))),
@@ -519,6 +521,7 @@ class _BottomBar extends StatelessWidget {
     required this.onSeekChanged,
     required this.onSeekEnd,
     required this.onOpenSettings,
+    required this.onOpenAudio,
     required this.onToggleFullscreen,
     required this.onSeekRelative,
   });
@@ -535,6 +538,7 @@ class _BottomBar extends StatelessWidget {
   final ValueChanged<double> onSeekChanged;
   final ValueChanged<double> onSeekEnd;
   final VoidCallback onOpenSettings;
+  final VoidCallback onOpenAudio;
   final VoidCallback onToggleFullscreen;
   final ValueChanged<int> onSeekRelative;
 
@@ -637,6 +641,14 @@ class _BottomBar extends StatelessWidget {
                 ),
               const SizedBox(width: ZSpace.xs),
               const Spacer(),
+              if (snapshot.audioTracks.length > 1)
+                _FlatIconButton(
+                  key: const ValueKey<String>('player-audio'),
+                  icon: Icons.record_voice_over_rounded,
+                  tooltip: strings.audioLanguage,
+                  active: snapshot.activeAudio != null && !snapshot.activeAudio!.isOriginal,
+                  onTap: onOpenAudio,
+                ),
               if (hasSubtitles)
                 _FlatIconButton(
                   icon: Icons.closed_caption_rounded,
@@ -740,9 +752,12 @@ class _VolumeControl extends StatelessWidget {
 }
 
 class _PlayerSettingsSheet extends StatelessWidget {
-  const _PlayerSettingsSheet({required this.controller});
+  const _PlayerSettingsSheet({required this.controller, this.audioOnly = false});
 
   final PlaybackController controller;
+
+  /// Only the voice-overs, for the button of their own.
+  final bool audioOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -776,7 +791,10 @@ class _PlayerSettingsSheet extends StatelessWidget {
                       child: Row(
                         children: <Widget>[
                           Expanded(
-                            child: Text(strings.playerSettings, style: Theme.of(context).textTheme.titleMedium),
+                            child: Text(
+                              audioOnly ? strings.audioLanguage : strings.playerSettings,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
                           ),
                           IconButton(
                             onPressed: () => Navigator.of(context).pop(),
@@ -792,7 +810,7 @@ class _PlayerSettingsSheet extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            if (snapshot.qualities.isNotEmpty) ...<Widget>[
+                            if (snapshot.qualities.isNotEmpty && !audioOnly) ...<Widget>[
                               _SectionTitle(strings.quality),
                               for (final PlaybackQuality quality in snapshot.qualities)
                                 _OptionTile(
@@ -804,14 +822,14 @@ class _PlayerSettingsSheet extends StatelessWidget {
                               const SizedBox(height: ZSpace.md),
                             ],
                             if (snapshot.audioTracks.isNotEmpty) ...<Widget>[
-                              _SectionTitle(strings.audio),
+                              if (!audioOnly) _SectionTitle(strings.audio),
                               _OptionTile(
                                 selected: snapshot.selectedAudioId == null,
                                 title: strings.audioAuto,
                                 subtitle: strings.audioAutoHint,
                                 onTap: () => unawaited(controller.selectAudio(null)),
                               ),
-                              for (final PlaybackAudioTrack track in snapshot.audioTracks)
+                              for (final PlaybackAudioTrack track in _audioOrder(strings, snapshot.audioTracks))
                                 _OptionTile(
                                   selected: snapshot.selectedAudioId == track.id,
                                   title: _audioTitle(strings, track),
@@ -825,7 +843,7 @@ class _PlayerSettingsSheet extends StatelessWidget {
                               ),
                               const SizedBox(height: ZSpace.md),
                             ],
-                            if (snapshot.subtitles.isNotEmpty) ...<Widget>[
+                            if (snapshot.subtitles.isNotEmpty && !audioOnly) ...<Widget>[
                               _SectionTitle(strings.subtitles),
                               _OptionTile(
                                 selected: snapshot.selectedSubtitleId == null,
@@ -841,6 +859,7 @@ class _PlayerSettingsSheet extends StatelessWidget {
                                 ),
                               const SizedBox(height: ZSpace.md),
                             ],
+                            if (!audioOnly) ...<Widget>[
                             _SectionTitle(strings.playbackSpeed),
                             Wrap(
                               spacing: ZSpace.xs,
@@ -868,6 +887,7 @@ class _PlayerSettingsSheet extends StatelessWidget {
                                   ),
                               ],
                             ),
+                            ],
                           ],
                         ),
                       ),
@@ -1074,6 +1094,7 @@ class _LiveBadge extends StatelessWidget {
 
 class _FlatIconButton extends StatelessWidget {
   const _FlatIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onTap,
@@ -1213,15 +1234,31 @@ String playbackErrorText(AppStrings strings, PlaybackError? error) {
   };
 }
 
+/// The original first, descriptions for the blind last, the rest by name.
+List<PlaybackAudioTrack> _audioOrder(AppStrings strings, List<PlaybackAudioTrack> tracks) {
+  int rank(PlaybackAudioTrack t) => t.isDescriptive ? 2 : (t.isOriginal ? 0 : 1);
+  return tracks.toList()..sort((PlaybackAudioTrack a, PlaybackAudioTrack b) {
+    final int order = rank(a).compareTo(rank(b));
+    return order != 0 ? order : _audioTitle(strings, a).compareTo(_audioTitle(strings, b));
+  });
+}
+
 String _audioTitle(AppStrings strings, PlaybackAudioTrack track) {
+  // Every language under its own name, whatever the source calls it.
+  final String name = languageName(track.language);
+  if (track.language.isNotEmpty && name != track.language.split('-').first.toUpperCase()) {
+    final List<String> parts = track.language.split('-');
+    return parts.length > 1 && parts[1].length != 4 ? '$name (${parts[1].toUpperCase()})' : name;
+  }
   if (track.label.isNotEmpty) return track.label;
   return track.isOriginal ? strings.audioOriginal : strings.audioDefault;
 }
 
 String? _audioDetail(AppStrings strings, PlaybackAudioTrack track) {
   final List<String> parts = <String>[
+    if (track.isOriginal && track.language.isNotEmpty) strings.audioOriginal,
     if (track.bitrate != null) '${(track.bitrate! / 1000).round()} kbps',
     if (track.isDescriptive) strings.audioDescriptive,
   ];
-  return parts.isEmpty ? null : parts.join(' · ');
+  return parts.isEmpty ? null : parts.join(', ');
 }

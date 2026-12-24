@@ -6,56 +6,47 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../core/constants.dart';
 import '../core/l10n/app_strings.dart';
-import '../core/share_links.dart';
 import '../design/logo.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
+import '../design/zetti_portrait.dart';
+import '../features/library/library_screen.dart';
 import '../features/search/search_screen.dart';
+import '../features/settings/settings_screen.dart';
 import '../features/video/mini_player.dart';
+import 'router.dart';
+
+/// Where the menu leads. Several places share the library, one tab each.
+enum _Place { home, search, subscriptions, playlists, history, library, settings, about }
 
 @immutable
 class _Destination {
-  const _Destination({
-    required this.label,
-    required this.icon,
-    required this.selectedIcon,
-    required this.shortcut,
-  });
+  const _Destination(this.place, this.label, this.icon, this.selectedIcon, [this.shortcut]);
 
+  final _Place place;
   final String label;
   final IconData icon;
   final IconData selectedIcon;
-  final String shortcut;
+  final String? shortcut;
 }
 
-List<_Destination> _destinationsFor(AppStrings strings) => <_Destination>[
-      _Destination(
-        label: strings.home,
-        icon: Icons.home_outlined,
-        selectedIcon: Icons.home_rounded,
-        shortcut: 'Ctrl+1',
-      ),
-      _Destination(
-        label: strings.search,
-        icon: Icons.search_rounded,
-        selectedIcon: Icons.search_rounded,
-        shortcut: 'Ctrl+2',
-      ),
-      _Destination(
-        label: strings.library,
-        icon: Icons.video_library_outlined,
-        selectedIcon: Icons.video_library_rounded,
-        shortcut: 'Ctrl+3',
-      ),
-      _Destination(
-        label: strings.settings,
-        icon: Icons.tune_outlined,
-        selectedIcon: Icons.tune_rounded,
-        shortcut: 'Ctrl+4',
-      ),
-    ];
+_Destination _destination(AppStrings strings, _Place place) => switch (place) {
+  _Place.home => _Destination(place, strings.home, Icons.home_outlined, Icons.home_rounded, 'Ctrl+1'),
+  _Place.search => _Destination(place, strings.search, Icons.search_rounded, Icons.search_rounded, 'Ctrl+2'),
+  _Place.subscriptions => _Destination(
+    place, strings.subscriptions, Icons.subscriptions_outlined, Icons.subscriptions_rounded, //
+  ),
+  _Place.playlists => _Destination(place, strings.playlists, Icons.playlist_play_rounded, Icons.playlist_play_rounded),
+  _Place.history => _Destination(place, strings.history, Icons.history_rounded, Icons.history_rounded),
+  _Place.library => _Destination(place, strings.library, Icons.folder_outlined, Icons.folder_rounded, 'Ctrl+3'),
+  _Place.settings => _Destination(place, strings.settings, Icons.tune_rounded, Icons.tune_rounded, 'Ctrl+4'),
+  _Place.about => _Destination(place, strings.about, Icons.info_outline_rounded, Icons.info_rounded),
+};
+
+const List<_Place> _phonePlaces = <_Place>[
+  _Place.home, _Place.search, _Place.subscriptions, _Place.library, _Place.settings, //
+];
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -75,29 +66,16 @@ class _AppShellState extends ConsumerState<AppShell> {
     _initDeepLinks();
   }
 
-  Future<void> _initDeepLinks() async {
-    final String? pending = pendingZentroVideoId;
-    pendingZentroVideoId = null;
-    if (pending != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) context.push('/watch/$pending');
-      });
-    }
-    try {
-      final AppLinks links = AppLinks();
-      final Uri? initial = await links.getInitialLink();
-      _handleLink(initial);
-      _linkSub = links.uriLinkStream.listen(_handleLink);
-    } catch (_) {
-      // Deep links are best-effort; the app works without them.
-    }
-  }
-
-  void _handleLink(Uri? uri) {
-    if (uri == null || !mounted) return;
-    final String? id = zentroVideoIdFromUri(uri);
-    if (id == null) return;
-    context.push('/watch/$id');
+  /// Includes the link that started the app, which waits for the first
+  /// listener. A shell that is built again does not get it a second time.
+  void _initDeepLinks() {
+    _linkSub = AppLinks().uriLinkStream.listen(
+      (Uri uri) {
+        if (mounted) openLink(GoRouter.of(context), uri);
+      },
+      // Best effort: the app works without links.
+      onError: (Object _) {},
+    );
   }
 
   @override
@@ -106,24 +84,54 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.dispose();
   }
 
-  void _select(int index) {
-    if (index == 1) {
-      ref.read(searchFocusRequestProvider.notifier).state++;
-    }
-    widget.navigationShell.goBranch(
+  /// The place on screen. [phone] has one item for most of the library.
+  _Place _current({bool phone = false}) => switch (widget.navigationShell.currentIndex) {
+    0 => _Place.home,
+    1 => _Place.search,
+    2 => switch (ref.watch(libraryTabProvider)) {
+      LibraryTab.subscriptions => _Place.subscriptions,
+      LibraryTab.playlists when !phone => _Place.playlists,
+      LibraryTab.history when !phone => _Place.history,
+      _ => _Place.library,
+    },
+    _ => _Place.settings,
+  };
+
+  void _select(_Place place, {bool phone = false}) {
+    void branch(int index) => widget.navigationShell.goBranch(
       index,
       initialLocation: index == widget.navigationShell.currentIndex,
     );
+    switch (place) {
+      case _Place.home:
+        branch(0);
+      case _Place.search:
+        ref.read(searchFocusRequestProvider.notifier).state++;
+        branch(1);
+      case _Place.subscriptions:
+        openLibrary(context, ref, LibraryTab.subscriptions);
+      case _Place.playlists:
+        openLibrary(context, ref, LibraryTab.playlists);
+      case _Place.history:
+        openLibrary(context, ref, LibraryTab.history);
+      case _Place.library:
+        openLibrary(context, ref, phone ? LibraryTab.history : LibraryTab.downloaded);
+      case _Place.settings:
+        branch(3);
+      case _Place.about:
+        ref.read(aboutRequestProvider.notifier).state = true;
+        branch(3);
+    }
   }
 
   Map<ShortcutActivator, VoidCallback> _shortcuts() {
     return <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => _select(0),
-      const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => _select(1),
-      const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _select(2),
-      const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _select(3),
-      const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _select(1),
-      const SingleActivator(LogicalKeyboardKey.comma, control: true): () => _select(3),
+      const SingleActivator(LogicalKeyboardKey.digit1, control: true): () => _select(_Place.home),
+      const SingleActivator(LogicalKeyboardKey.digit2, control: true): () => _select(_Place.search),
+      const SingleActivator(LogicalKeyboardKey.digit3, control: true): () => _select(_Place.library),
+      const SingleActivator(LogicalKeyboardKey.digit4, control: true): () => _select(_Place.settings),
+      const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => _select(_Place.search),
+      const SingleActivator(LogicalKeyboardKey.comma, control: true): () => _select(_Place.settings),
     };
   }
 
@@ -150,10 +158,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                 body: Row(
                   children: <Widget>[
                     _DesktopSidebar(
-                      currentIndex: widget.navigationShell.currentIndex,
+                      current: _current(),
                       onSelect: _select,
                     ),
-                    VerticalDivider(width: 1, color: c.border),
                     Expanded(child: body),
                   ],
                 ),
@@ -165,10 +172,9 @@ class _AppShellState extends ConsumerState<AppShell> {
                 body: Row(
                   children: <Widget>[
                     _CompactRail(
-                      currentIndex: widget.navigationShell.currentIndex,
+                      current: _current(),
                       onSelect: _select,
                     ),
-                    VerticalDivider(width: 1, color: c.border),
                     Expanded(child: body),
                   ],
                 ),
@@ -177,42 +183,9 @@ class _AppShellState extends ConsumerState<AppShell> {
             return Scaffold(
               backgroundColor: c.bg,
               body: SafeArea(top: true, bottom: false, child: body),
-              bottomNavigationBar: SafeArea(
-                top: false,
-                child: NavigationBarTheme(
-                  data: NavigationBarThemeData(
-                    backgroundColor: c.surface,
-                    indicatorColor: c.accentSoft,
-                    elevation: 0,
-                    height: 68,
-                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                    labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>(
-                      (Set<WidgetState> states) => zText(
-                        size: 11,
-                        weight: states.contains(WidgetState.selected) ? 700 : 500,
-                        color: states.contains(WidgetState.selected) ? c.text : c.textMuted,
-                      ),
-                    ),
-                    iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>(
-                      (Set<WidgetState> states) => IconThemeData(
-                        size: 22,
-                        color: states.contains(WidgetState.selected) ? c.accentStrong : c.textMuted,
-                      ),
-                    ),
-                  ),
-                  child: NavigationBar(
-                    selectedIndex: widget.navigationShell.currentIndex,
-                    onDestinationSelected: _select,
-                    destinations: <Widget>[
-                      for (final _Destination destination in _destinationsFor(context.strings))
-                        NavigationDestination(
-                          icon: Icon(destination.icon),
-                          selectedIcon: Icon(destination.selectedIcon),
-                          label: destination.label,
-                        ),
-                    ],
-                  ),
-                ),
+              bottomNavigationBar: _PhoneBar(
+                current: _current(phone: true),
+                onSelect: (_Place place) => _select(place, phone: true),
               ),
             );
           },
@@ -222,124 +195,152 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-class _DesktopSidebar extends StatelessWidget {
-  const _DesktopSidebar({required this.currentIndex, required this.onSelect});
+class _PhoneBar extends StatelessWidget {
+  const _PhoneBar({required this.current, required this.onSelect});
 
-  final int currentIndex;
-  final ValueChanged<int> onSelect;
+  final _Place current;
+  final ValueChanged<_Place> onSelect;
 
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
-    return SizedBox(
-      width: ZLayout.sidebarWidth,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(ZSpace.md, ZSpace.lg, ZSpace.md, ZSpace.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: ZSpace.xs),
-              child: ZLogo(size: 30),
-            ),
-            const SizedBox(height: ZSpace.xl),
-            for (int index = 0; index < 3; index++)
-              _SidebarItem(
-                destination: _destinationsFor(context.strings)[index],
-                selected: currentIndex == index,
-                onTap: () => onSelect(index),
+    return Material(
+      color: c.surface,
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            children: <Widget>[
+              for (final _Place place in _phonePlaces)
+                Expanded(child: _item(c, _destination(context.strings, place), place == current)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _item(ZScheme c, _Destination destination, bool selected) {
+    final Color ink = selected ? c.accentStrong : c.textMuted;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: () => onSelect(destination.place),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Icon(selected ? destination.selectedIcon : destination.icon, size: 23, color: ink),
+              const SizedBox(height: 4),
+              // Five words share the width: a long one gets smaller, never broken.
+              SizedBox(
+                height: 18,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    destination.label,
+                    maxLines: 1,
+                    style: zText(size: 11.5, weight: selected ? 600 : 500, color: ink),
+                  ),
+                ),
               ),
-            const Spacer(),
-            Divider(color: c.border),
-            _SidebarItem(
-              destination: _destinationsFor(context.strings)[3],
-              selected: currentIndex == 3,
-              onTap: () => onSelect(3),
-            ),
-            const SizedBox(height: ZSpace.xxs),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm),
-              child: Text(
-                'v$appVersion',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.textMuted),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _SidebarItem extends StatefulWidget {
-  const _SidebarItem({
-    required this.destination,
-    required this.selected,
-    required this.onTap,
-  });
+class _DesktopSidebar extends StatelessWidget {
+  const _DesktopSidebar({required this.current, required this.onSelect});
+
+  final _Place current;
+  final ValueChanged<_Place> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
+    Widget item(_Place place) => _SidebarItem(
+      destination: _destination(strings, place),
+      selected: current == place,
+      onTap: () => onSelect(place),
+    );
+    return SizedBox(
+      width: ZLayout.sidebarWidth,
+      child: Material(
+        color: c.surface,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints box) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(ZSpace.sm, 24, ZSpace.sm, ZSpace.sm),
+                  children: <Widget>[
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(ZSpace.sm, 0, ZSpace.sm, ZSpace.lg),
+                      child: Align(alignment: AlignmentDirectional.centerStart, child: ZLogo(size: 19)),
+                    ),
+                    for (final _Place place in _Place.values.take(6)) item(place),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: ZSpace.xs),
+                      child: Divider(height: 1, color: c.border),
+                    ),
+                    item(_Place.settings),
+                    item(_Place.about),
+                  ],
+                ),
+              ),
+              // Zetti gives way when the menu itself needs the room.
+              if (box.maxHeight >= 700 && MediaQuery.textScalerOf(context).scale(10) <= 12)
+                ZettiCorner(text: strings.goodViewing, color: c.accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarItem extends StatelessWidget {
+  const _SidebarItem({required this.destination, required this.selected, required this.onTap});
 
   final _Destination destination;
   final bool selected;
   final VoidCallback onTap;
 
   @override
-  State<_SidebarItem> createState() => _SidebarItemState();
-}
-
-class _SidebarItemState extends State<_SidebarItem> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
-    final bool selected = widget.selected;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: ZSpace.xxs),
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        cursor: SystemMouseCursors.click,
-        child: Semantics(
-          selected: selected,
-          button: true,
-          label: widget.destination.label,
-          child: GestureDetector(
-            onTap: widget.onTap,
-            behavior: HitTestBehavior.opaque,
-            child: AnimatedContainer(
-              duration: ZMotion.fast,
-              curve: ZMotion.enter,
+    final Color ink = selected ? Colors.white : c.text;
+    final Widget row = Semantics(
+      selected: selected,
+      button: true,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Material(
+          color: selected ? c.accent : Colors.transparent,
+          borderRadius: BorderRadius.circular(ZRadius.md),
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(ZRadius.md),
+            child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: 11),
-              decoration: BoxDecoration(
-                color: selected ? c.accentSoft : (_hover ? c.surfaceHover : Colors.transparent),
-                borderRadius: BorderRadius.circular(ZRadius.md),
-                border: Border.all(
-                  color: selected ? c.accent.withValues(alpha: 0.24) : Colors.transparent,
-                ),
-              ),
               child: Row(
                 children: <Widget>[
-                  Icon(
-                    selected ? widget.destination.selectedIcon : widget.destination.icon,
-                    size: 20,
-                    color: selected ? c.accentStrong : c.textSecondary,
-                  ),
-                  const SizedBox(width: ZSpace.sm),
+                  Icon(selected ? destination.selectedIcon : destination.icon, size: 21, color: ink),
+                  const SizedBox(width: ZSpace.sm + 2),
                   Expanded(
                     child: Text(
-                      widget.destination.label,
+                      destination.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: selected ? c.text : c.textSecondary,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    widget.destination.shortcut,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: c.textMuted.withValues(alpha: selected ? 0.9 : 0.45),
-                      letterSpacing: 0,
+                      style: zText(size: 15, weight: selected ? 600 : 500, height: 1.25, color: ink),
                     ),
                   ),
                 ],
@@ -349,32 +350,44 @@ class _SidebarItemState extends State<_SidebarItem> {
         ),
       ),
     );
+    if (destination.shortcut == null) return row;
+    return Tooltip(
+      message: destination.shortcut,
+      waitDuration: const Duration(milliseconds: 700),
+      excludeFromSemantics: true,
+      child: row,
+    );
   }
 }
 
 class _CompactRail extends StatelessWidget {
-  const _CompactRail({required this.currentIndex, required this.onSelect});
+  const _CompactRail({required this.current, required this.onSelect});
 
-  final int currentIndex;
-  final ValueChanged<int> onSelect;
+  final _Place current;
+  final ValueChanged<_Place> onSelect;
 
   @override
   Widget build(BuildContext context) {
+    final AppStrings strings = context.strings;
     return SizedBox(
       width: ZLayout.railWidth,
-      child: Column(
-        children: <Widget>[
-          const Padding(
-            padding: EdgeInsets.only(top: ZSpace.lg, bottom: ZSpace.lg),
-            child: ZMark(size: 28),
-          ),
-          for (int index = 0; index < _destinationsFor(context.strings).length; index++)
-            _RailItem(
-              destination: _destinationsFor(context.strings)[index],
-              selected: currentIndex == index,
-              onTap: () => onSelect(index),
+      child: Material(
+        color: ZScheme.of(context).surface,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: ZSpace.md, horizontal: 6),
+          children: <Widget>[
+            const Padding(
+              padding: EdgeInsets.only(bottom: ZSpace.md),
+              child: Center(child: ZMark(size: 34)),
             ),
-        ],
+            for (final _Place place in _Place.values.take(7))
+              _RailItem(
+                destination: _destination(strings, place),
+                selected: current == place,
+                onTap: () => onSelect(place),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -390,43 +403,42 @@ class _RailItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
+    final Color ink = selected ? Colors.white : c.textMuted;
+    final String? keys = destination.shortcut;
     return Tooltip(
-      message: '${destination.label}  (${destination.shortcut})',
-      child: InkWell(
-        onTap: onTap,
+      message: keys == null ? destination.label : '${destination.label} ($keys)',
+      child: Semantics(
+        selected: selected,
+        button: true,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: ZSpace.sm, horizontal: ZSpace.xxs),
-          child: Column(
-            children: <Widget>[
-            AnimatedContainer(
-              duration: ZMotion.fast,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              decoration: BoxDecoration(
-                color: selected ? c.accentSoft : Colors.transparent,
-                borderRadius: BorderRadius.circular(ZRadius.pill),
-              ),
-              child: Icon(
-                selected ? destination.selectedIcon : destination.icon,
-                size: 22,
-                color: selected ? c.accentStrong : c.textMuted,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              destination.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: selected ? c.text : c.textMuted,
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Material(
+            color: selected ? c.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(ZRadius.md),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(ZRadius.md),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 2),
+                child: Column(
+                  children: <Widget>[
+                    Icon(selected ? destination.selectedIcon : destination.icon, size: 22, color: ink),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        destination.label,
+                        maxLines: 1,
+                        style: zText(size: 11, weight: selected ? 600 : 500, color: ink),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            ],
           ),
         ),
       ),
     );
   }
 }
-

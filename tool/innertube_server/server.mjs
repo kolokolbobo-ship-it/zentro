@@ -4,7 +4,9 @@
 //
 // Run (from repo root, after building third_party/YouTube.js — see README):
 //   node tool/innertube_server/server.mjs
-// Listens on 0.0.0.0:8911 (override with PORT). Local/dev use only: anyone
+// Listens on 127.0.0.1:8911, so only this computer reaches it; the Android
+// emulator does too, through 10.0.2.2. For a real phone set HOST=0.0.0.0 for
+// that run only: there is no password, and anyone
 // who can reach the port can use it.
 //
 // Endpoints (all JSON):
@@ -21,7 +23,7 @@ import { createServer } from 'node:http';
 import { Innertube, UniversalCache } from '../../third_party/YouTube.js/dist/src/platform/node.js';
 
 const PORT = Number(process.env.PORT || 8911);
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 
 let ytPromise = null;
 function innertube() {

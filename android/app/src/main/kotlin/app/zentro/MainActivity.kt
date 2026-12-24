@@ -13,23 +13,16 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.os.Build
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
+import com.ryanheise.audioservice.AudioServicePlugin
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.nio.charset.StandardCharsets
 import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
 class MainActivity : FlutterActivity() {
     private var pipChannel: MethodChannel? = null
-    private var deepLinkChannel: MethodChannel? = null
     private var pipEnabled = false
+    private var youTubeSession: YouTubeSession? = null
 
     private val pipReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -49,8 +42,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * The playback service asks for this same engine. With one of its own the
+     * activity would leave the service to start a second, invisible Zentro on
+     * the same database.
+     */
+    override fun provideFlutterEngine(context: Context): FlutterEngine =
+        AudioServicePlugin.getFlutterEngine(context)
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        forgetAccount()
         val filter = IntentFilter().apply {
             addAction(ACTION_PIP_TOGGLE)
             addAction(ACTION_PIP_CLOSE)
@@ -58,7 +60,9 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(pipReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
-            registerReceiver(pipReceiver, filter)
+            // Older Androids open every receiver to other apps. This permission,
+            // which androidx declares, belongs only to apps signed like this one.
+            registerReceiver(pipReceiver, filter, "$packageName.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", null)
         }
         // Media notifications need the runtime permission on Android 13+.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -69,7 +73,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /** Earlier versions had accounts. Their saved session is of no use to anybody. */
+    private fun forgetAccount() {
+        deleteSharedPreferences("zentro_secure")
+        try {
+            KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("zentro_account_v1")
+        } catch (_: Exception) {
+        }
+    }
+
     override fun onDestroy() {
+        youTubeSession?.dispose()
         try {
             unregisterReceiver(pipReceiver)
         } catch (_: Exception) {
@@ -80,9 +94,6 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // Warm-start deep links: go_router only sees cold-start URIs, so
-        // forward VIEW intents to Dart explicitly.
-        intent.data?.toString()?.let { deepLinkChannel?.invokeMethod("open", it) }
     }
 
     override fun onUserLeaveHint() {
@@ -133,49 +144,23 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "app.zentro/secure_store",
-        ).setMethodCallHandler { call, result ->
-            try {
-                when (call.method) {
-                    "read" -> result.success(SecureStore.read(this))
-                    "write" -> {
-                        val value = call.argument<String>("value")
-                        if (value == null) {
-                            result.error("bad_args", "Missing value", null)
-                        } else {
-                            SecureStore.write(this, value)
-                            result.success(null)
-                        }
-                    }
-                    "delete" -> {
-                        SecureStore.delete(this)
-                        result.success(null)
-                    }
-                    else -> result.notImplemented()
-                }
-            } catch (error: Exception) {
-                result.error("secure_store_error", error.message, null)
-            }
-        }
+        youTubeSession = YouTubeSession(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "app.zentro/device",
         ).setMethodCallHandler { call, result ->
-            if (call.method == "isEmulator") {
-                result.success(isEmulator())
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "isEmulator" -> result.success(isEmulator())
+                "model" -> result.success(
+                    if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL
+                    else "${Build.MANUFACTURER} ${Build.MODEL}",
+                )
+                else -> result.notImplemented()
             }
         }
         pipChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "app.zentro/pip",
-        )
-        deepLinkChannel = MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "app.zentro/deep_links",
         )
         pipChannel?.setMethodCallHandler { call, result ->
             if (call.method == "setPipEnabled") {
@@ -219,70 +204,5 @@ private fun isEmulator(): Boolean {
             Build.PRODUCT.contains("simulator")
     } catch (error: Exception) {
         false
-    }
-}
-
-/**
- * Small Keystore-backed secret store. The API key never touches plain
- * SharedPreferences: it is encrypted with an AES/GCM key held by Android
- * Keystore, and only the IV + ciphertext are persisted.
- */
-private object SecureStore {
-    private const val PREF_FILE = "zentro_secure"
-    private const val PREF_VALUE = "youtube_api_key"
-    private const val KEY_ALIAS = "zentro_api_key_v1"
-    private const val KEYSTORE = "AndroidKeyStore"
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val IV_BYTES = 12
-    private const val TAG_BITS = 128
-
-    private fun key(): SecretKey {
-        val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        val existing = store.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
-        if (existing != null) return existing.secretKey
-
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
-        val spec = KeyGenParameterSpec.Builder(
-            KEY_ALIAS,
-            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-        )
-            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            .setRandomizedEncryptionRequired(true)
-            .build()
-        generator.init(spec)
-        return generator.generateKey()
-    }
-
-    fun write(context: Context, value: String) {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key())
-        val ciphertext = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
-        val payload = ByteArray(cipher.iv.size + ciphertext.size)
-        cipher.iv.copyInto(payload, 0, 0, cipher.iv.size)
-        ciphertext.copyInto(payload, cipher.iv.size, 0, ciphertext.size)
-        context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-            .edit()
-            .putString(PREF_VALUE, Base64.encodeToString(payload, Base64.NO_WRAP))
-            .apply()
-    }
-
-    fun read(context: Context): String? {
-        val encoded = context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-            .getString(PREF_VALUE, null) ?: return null
-        val payload = Base64.decode(encoded, Base64.NO_WRAP)
-        if (payload.size <= IV_BYTES) return null
-        val iv = payload.copyOfRange(0, IV_BYTES)
-        val ciphertext = payload.copyOfRange(IV_BYTES, payload.size)
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
-        return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
-    }
-
-    fun delete(context: Context) {
-        context.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE)
-            .edit()
-            .remove(PREF_VALUE)
-            .apply()
     }
 }

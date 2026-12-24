@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/share_links.dart';
 import '../local/app_folder.dart';
 import '../local/daos/download_dao.dart';
 import '../youtube/models.dart';
@@ -123,8 +124,19 @@ class DownloadManager extends ChangeNotifier {
     return '.mp4';
   }
 
+  static String _languageMark(PlaybackAudioTrack track) =>
+      RegExp(r'^[a-z0-9-]{2,12}$').hasMatch(track.language) ? '.${track.language}' : '';
+
+  /// The language in the name of a saved sound file, or `original` in the names
+  /// that older versions gave.
+  static String _languageOf(String audioPath) {
+    final List<String> parts = p.basename(audioPath).split('.');
+    return parts.length > 2 ? parts[1] : originalAudio;
+  }
+
   /// Enqueues [quality] of [video]. Audio is downloaded too when the quality
-  /// is video-only and the source result carries a separate audio track.
+  /// is video-only, or when [audioTrack] is a voice-over to hear instead of
+  /// the sound inside it.
   Future<DownloadRecord> enqueue({
     required Video video,
     required PlaybackQuality quality,
@@ -136,11 +148,14 @@ class DownloadManager extends ChangeNotifier {
     if (existing != null && existing.isCompleted) return existing;
 
     final Directory root = await _rootDir();
+    if (!isMediaId(video.id)) throw ArgumentError.value(video.id, 'video.id');
     final Directory dir = Directory(p.join(root.path, '${video.id}@${quality.label.replaceAll(' ', '_')}'));
     if (!await dir.exists()) await dir.create(recursive: true);
     final String videoPath = p.join(dir.path, 'video${_extensionFor(quality, quality.url)}');
-    final String? audioPath = (!quality.hasAudio && audioTrack != null)
-        ? p.join(dir.path, 'audio${_extensionFor(quality, audioTrack.url)}')
+    // The language is part of the name: whoever resumes after a restart gets
+    // the rest of the same voice-over.
+    final String? audioPath = audioTrack != null
+        ? p.join(dir.path, 'audio${_languageMark(audioTrack)}${_extensionFor(quality, audioTrack.url)}')
         : null;
 
     final DownloadRecord record = (existing ?? DownloadRecord(
@@ -294,7 +309,8 @@ class DownloadManager extends ChangeNotifier {
       }
       final PlaybackQuality chosen = match ?? result.qualities.first;
       videoUrl = chosen.url;
-      audioUrl = chosen.hasAudio ? null : result.defaultAudioTrack?.url;
+      final String? savedAudio = record.audioPath;
+      audioUrl = savedAudio == null ? null : result.audioTrackFor(_languageOf(savedAudio))?.url;
       _pendingUrls[record.id] = (videoUrl, audioUrl);
     }
 
