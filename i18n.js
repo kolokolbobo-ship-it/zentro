@@ -18,7 +18,7 @@
     // Header
     'Перейти к загрузке': 'Skip to download',
     'Zentro — на главную': 'Zentro home page',
-    'Навигация': 'Navigation', 'Возможности': 'Features', 'Скачать': 'Download',
+    'Навигация': 'Navigation', 'Возможности': 'Features', 'Скоро': 'Coming soon', 'Скачать': 'Download',
     'Язык': 'Language',
     'Звук Зетти': "Zetti's sound", 'Голос': 'Voice', 'Эффекты': 'Effects',
     // Hero
@@ -30,6 +30,8 @@
     'Релиз ещё не опубликован на GitHub.': 'No release on GitHub yet.',
     'Не удалось узнать версию. Кнопки ведут на страницу релизов GitHub.': 'Could not check the version. The buttons open the GitHub releases page.',
     ' МБ': ' MB',
+    'Главная страница Zentro 1.4.0 на Windows': 'The home page of Zentro 1.4.0 on Windows',
+    'Твой медиаплеер.': 'Your player.', 'Твои правила.': 'Your rules.',
     // The app in the pictures
     'Доброе утро.': 'Good morning.', 'Добрый день.': 'Good afternoon.', 'Добрый вечер.': 'Good evening.',
     'Что посмотреть сегодня?': 'What to watch today?',
@@ -62,10 +64,22 @@
     'Видео не мешает делам': 'Video that stays out of the way',
     'Сверните плеер в угол и листайте дальше. На Windows есть отдельное плавающее окно, на Android «картинка в картинке» и звук в фоне с управлением из уведомления.': 'Shrink the player into a corner and keep browsing. Windows has a separate floating window; Android has picture-in-picture and background audio controlled from a notification.',
     'Свернуть плеер': 'Shrink the player', 'Развернуть плеер': 'Expand the player',
+    'Выберите, на каком языке слушать': 'Choose the language you listen in',
+    'Если автор перевёл своё видео, нужная озвучка включается прямо в плеере. Или один раз в настройках, и дальше Zentro выберет её сам.': 'If the author dubbed a video, switch the voice-over right in the player. Or choose once in Settings, and Zentro picks it from then on.',
+    'Попробуйте на Зетти: один голос, два языка.': 'Try it on Zetti: one voice, two languages.', 'Язык озвучки': 'Voice-over language',
+    // The engine to come
+    'Скоро у Zentro появится своя дорога': 'Zentro will soon have a road of its own',
+    'Мы готовим собственный движок источников. Один источник замолчал, другой подхватил, а видео идёт дальше. Остальное пока не расскажем.': 'We are preparing our own source engine. One source goes quiet, another takes over, and the video plays on. The rest stays a secret for now.',
+    'Пять источников сходятся в знаке Zentro, и из него выходит одно видео': 'Five sources meet in the Zentro mark, and one video comes out of it',
+    'Оборвать поток': 'Cut the stream', 'Видео идёт из источника 3.': 'The video comes from source 3.',
+    'Источник {a} оборвался, источник {b} подхватил. Видео не остановилось.': 'Source {a} was cut, source {b} took over. The video never stopped.',
+    'Это объёмный набросок замысла. В версии 1.4.0 движка ещё нет.': 'This is a 3D sketch of the idea. The engine is not in version 1.4.0 yet.',
+    'Я знаю больше. Но молчу.': 'I know more. But my lips are sealed.',
     // Facts
     'Всё остаётся у вас': 'Everything stays with you',
-    'Аккаунт': 'Account', 'Не нужен. Подписки, история и лайки работают без входа.': 'Not needed. Subscriptions, history and likes work without signing in.',
-    'API-ключ и квота': 'API key and quota', 'Не нужны. Поиск идёт через локальный YouTube.js и резервные источники Piped, Invidious и InnerTube.': 'Not needed. Search runs through a local YouTube.js, with Piped, Invidious and InnerTube as backups.',
+    'Аккаунт': 'Account', 'Не нужен. Ник и аватар можно выбрать для себя, они остаются на устройстве.': 'Not needed. Pick a nickname and a picture if you like; they stay on your device.',
+    'По желанию: войдите в отдельном окне, и Zentro перенесёт рекомендации, подписки и плейлисты. Способ неофициальный и может перестать работать.': 'Optional: sign in in a separate window, and Zentro brings over your recommendations, subscriptions and playlists. The method is unofficial and may stop working.',
+    'API-ключ и квота': 'API key and quota', 'Не нужны. Поиск идёт через открытые источники Piped, Invidious и InnerTube.': 'Not needed. Search runs through the open sources Piped, Invidious and InnerTube.',
     'Телеметрия': 'Telemetry', 'Её нет, как и аналитики.': 'None, and no analytics either.',
     'База SQLite на вашем устройстве.': 'An SQLite database on your device.',
     'Резервная копия': 'Backup', 'Обычный JSON-файл, который вы храните сами.': 'A plain JSON file that you keep yourself.',
@@ -83,6 +97,7 @@
     'QR-код страницы загрузки Zentro': 'QR code of the Zentro download page',
     // Footer
     'Независимый локальный клиент. Не связан с Google и YouTube. Распространяется под GPL-3.0.': 'An independent local client. Not affiliated with Google or YouTube. Distributed under GPL-3.0.',
+    'Распространяется под GPL-3.0.': 'Distributed under GPL-3.0.', 'На снимке приложения открытые фильмы Blender Studio,': 'The app is pictured with open films by Blender Studio,',
     'Прочее': 'More',
     // Zetti
     'Зетти, маскот Zentro. Нажмите, чтобы он поздоровался': 'Zetti, the Zentro mascot. Press to say hello', 'Zetti — маскот Zentro': 'Zetti, the Zentro mascot',

@@ -5,20 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zentro — локальный клиент для видео на Windows и Android</title>
 <meta name="description" content="Zentro — быстрый локальный клиент для видео: без аккаунта, без ключа и квоты, с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.">
-<meta name="theme-color" content="#080a0f">
+<meta name="theme-color" content="#000000">
 <meta property="og:title" content="Zentro">
 <meta property="og:description" content="Локальный клиент для видео на Windows и Android. Без аккаунта, без ключа, без лишнего шума.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="assets/appicon-256.png">
+<meta property="og:image" content="https://kolokolbobo-ship-it.github.io/zentro/assets/screens/home-en.webp">
 <link rel="icon" type="image/png" href="assets/appicon-256.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400..800&family=Sora:wght@800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=3">
+<link rel="preload" href="assets/fonts/WixMadeforDisplay.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=5">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
 <link rel="alternate" hreflang="en" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=en">
 <link rel="alternate" hreflang="ru" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=ru">
-<script src="i18n.js?v=3"></script>
+<script src="i18n.js?v=5"></script>
 <script src="config.js"></script>
 </head>
 <body>
@@ -26,10 +24,11 @@
 <header class="site-header">
   <a class="brand" href="./" aria-label="Zentro — на главную">
     <img class="brand-mark" src="assets/logo-symbol.png" alt="" width="28" height="28">
-    <span class="brand-word">ZENTRO</span>
+    <span class="brand-word">Zentro</span>
   </a>
   <nav class="site-nav" aria-label="Навигация">
     <a href="#features">Возможности</a>
+    <a href="#engine">Скоро</a>
     <a href="#download">Скачать</a>
     <a id="nav-github" href="#" target="_blank" rel="noopener">GitHub</a>
   </nav>
@@ -67,35 +66,21 @@
     </div>
 
     <div class="stage" data-zetti-area>
-      <div class="devices">
-        <div class="window" aria-hidden="true">
-          <div class="window-bar"><img src="assets/logo-symbol.png" alt="" width="14" height="14"><span>Zentro</span><i></i><i></i><i></i></div>
-          <div class="window-body">
-            <div class="window-side">
-              <div class="w-logo"><img src="assets/logo-symbol.png" alt="" width="26" height="26"><b>ZENTRO</b></div>
-              <span class="w-nav is-active">Главная<kbd>Ctrl+1</kbd></span><span class="w-nav">Поиск<kbd>Ctrl+2</kbd></span><span class="w-nav">Библиотека<kbd>Ctrl+3</kbd></span>
-            </div>
-            <div class="window-main">
-              <p class="w-title" data-greeting>Добрый день.</p>
-              <p class="w-sub">Что посмотреть сегодня?</p>
-              <p class="w-section">Для вас</p>
-              <div class="w-grid">
-                <div class="w-card"><div class="thumb"><img src="assets/scenes/sea.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">24:10</span></div><p>Маяки северного берега</p><small>Тихий маршрут</small></div>
-                <div class="w-card"><div class="thumb"><img src="assets/scenes/rocket.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">12:48</span></div><p>Как проходит запуск: 10 минут до старта</p><small>Орбита рядом</small></div>
-                <div class="w-card"><div class="thumb"><img src="assets/scenes/ramen.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">18:02</span></div><p>Рамен дома, без спешки</p><small>Кухня на двоих</small></div>
-                <div class="w-card"><div class="thumb"><img src="assets/scenes/train.svg" alt="" width="640" height="360" decoding="async"><span class="mock-dur">1:05:48</span></div><p>Ночной поезд через горы</p><small>Окно вагона</small></div>
-              </div>
-            </div>
-          </div>
+      <div class="scene hero-mark" id="hero-mark" aria-hidden="true"><img class="scene-picture" src="assets/logo-symbol.png" alt="" width="256" height="256"></div>
+      <div class="devices"><div class="rig" id="rig">
+        <div class="window solid">
+          <div class="window-bar" aria-hidden="true"><img src="assets/logo-symbol.png" alt="" width="14" height="14"><span>Zentro</span><i></i><i></i><i></i></div>
+          <img class="window-shot" id="window-shot" alt="Главная страница Zentro 1.4.0 на Windows" width="1424" height="881" decoding="async">
+          <script>document.getElementById('window-shot').src = 'assets/screens/home-' + window.zentroLang + '.webp';</script>
         </div>
 
-        <div class="phone">
+        <div class="phone solid">
           <div class="phone-screen">
             <div class="mock-top">
               <img src="assets/logo-symbol.png" alt="" width="20" height="20">
               <span class="mock-search" id="mock-search"><span class="mock-query" id="mock-query">Поиск видео, каналов…</span><span class="mock-caret"></span></span>
             </div>
-            <p class="mock-greeting" data-greeting>Добрый день.</p>
+            <div class="mock-banner"><p>Твой медиаплеер.<br>Твои правила.</p></div>
             <div class="mock-chips" id="mock-chips" role="group" aria-label="Темы в примере ленты">
               <button type="button" class="mock-chip" aria-pressed="true" data-topic="all">Все</button>
               <button type="button" class="mock-chip" aria-pressed="false" data-topic="music">Музыка</button>
@@ -164,7 +149,7 @@
             </div>
           </div>
         </div>
-      </div>
+      </div></div>
 
       <div class="perch perch-hero" data-perch="hero">
         <!-- One Zetti for the whole page: zetti-site.js moves him between the perches. -->
@@ -183,6 +168,22 @@
 
   <section class="features" id="features">
     <h2>Сделан для просмотра,<br>а&nbsp;не&nbsp;для&nbsp;удержания</h2>
+
+    <div class="feature feature-voice">
+      <div class="feature-text">
+        <h3>Выберите, на каком языке слушать</h3>
+        <p>Если автор перевёл своё видео, нужная озвучка включается прямо в плеере. Или один раз в настройках, и дальше Zentro выберет её сам.</p>
+        <p class="try">Попробуйте на Зетти: один голос, два языка.</p>
+        <div class="voices" id="voices" role="group" aria-label="Язык озвучки">
+          <button type="button" class="btn btn-ghost" value="ru" lang="ru">Русский</button>
+          <button type="button" class="btn btn-ghost" value="en" lang="en">English</button>
+        </div>
+      </div>
+      <div class="ring" data-zetti-area>
+        <div class="scene" id="voice-ring" aria-hidden="true"></div>
+        <div class="perch perch-voice" data-perch="voice"></div>
+      </div>
+    </div>
 
     <div class="feature">
       <div class="feature-text">
@@ -248,11 +249,28 @@
     </div>
   </section>
 
+  <section class="engine" id="engine" aria-labelledby="engine-title">
+    <div class="engine-copy">
+      <h2 id="engine-title">Скоро у&nbsp;Zentro появится своя дорога</h2>
+      <p>Мы готовим собственный движок источников. Один источник замолчал, другой подхватил, а видео идёт дальше. Остальное пока не расскажем.</p>
+    </div>
+    <div class="engine-stage" data-zetti-area>
+      <div class="scene" id="engine-scene"><img class="scene-picture" src="assets/screens/engine.webp" alt="Пять источников сходятся в знаке Zentro, и из него выходит одно видео" width="1600" height="760" loading="lazy" decoding="async"></div>
+      <div class="perch perch-engine" data-perch="engine"></div>
+    </div>
+    <div class="engine-controls" id="engine-controls" hidden>
+      <button type="button" class="btn btn-light" id="engine-cut">Оборвать поток</button>
+      <p id="engine-status" role="status">Видео идёт из источника 3.</p>
+    </div>
+    <p class="engine-note">Это объёмный набросок замысла. В версии 1.4.0 движка ещё нет.</p>
+  </section>
+
   <section class="facts" aria-labelledby="facts-title">
     <h2 id="facts-title">Всё остаётся у&nbsp;вас</h2>
     <dl>
-      <div><dt>Аккаунт</dt><dd>Не нужен. Подписки, история и лайки работают без входа.</dd></div>
-      <div><dt>API-ключ и квота</dt><dd>Не нужны. Поиск идёт через локальный YouTube.js и резервные источники Piped, Invidious и InnerTube.</dd></div>
+      <div><dt>Аккаунт</dt><dd>Не нужен. Ник и аватар можно выбрать для себя, они остаются на устройстве.</dd></div>
+      <div><dt>API-ключ и квота</dt><dd>Не нужны. Поиск идёт через открытые источники Piped, Invidious и InnerTube.</dd></div>
+      <div><dt>YouTube</dt><dd>По желанию: войдите в отдельном окне, и Zentro перенесёт рекомендации, подписки и плейлисты. Способ неофициальный и может перестать работать.</dd></div>
       <div><dt>Телеметрия</dt><dd>Её нет, как и аналитики.</dd></div>
       <div><dt>Библиотека</dt><dd>База SQLite на вашем устройстве.</dd></div>
       <div><dt>Резервная копия</dt><dd>Обычный JSON-файл, который вы храните сами.</dd></div>
@@ -296,8 +314,8 @@
 </main>
 
 <footer class="site-footer">
-  <div class="footer-brand"><img src="assets/logo-symbol.png" alt="" width="22" height="22"><span>ZENTRO</span></div>
-  <p>Независимый локальный клиент. Не связан с Google и YouTube. Распространяется под GPL-3.0.</p>
+  <div class="footer-brand"><img src="assets/logo-symbol.png" alt="" width="22" height="22"><span>Zentro</span></div>
+  <p>Независимый локальный клиент. Не связан с Google и YouTube. Распространяется под GPL-3.0.<br>На снимке приложения открытые фильмы Blender Studio, <a href="https://creativecommons.org/licenses/by/4.0/deed.ru" target="_blank" rel="noopener">CC BY 4.0</a>.</p>
   <nav aria-label="Прочее">
     <a id="footer-github" href="#" target="_blank" rel="noopener">GitHub</a>
     <a href="#features">Возможности</a>
@@ -306,7 +324,7 @@
 </footer>
 
 <script>applyLanguage();</script>
-<script src="app.js?v=4" defer></script>
-<script src="zetti-site.js?v=3" type="module"></script>
+<script src="app.js?v=5" defer></script>
+<script src="zetti-site.js?v=5" type="module"></script>
 </body>
 </html>

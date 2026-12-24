@@ -2,7 +2,7 @@
 // `.perch` places, reacts to the interface (events "zentro:*" from app.js), and
 // talks only after the visitor has touched him or switched his sound on.
 // Without WebGL, with data saving or reduced motion his picture stays instead.
-import { loadZettiAudio, ZettiReactions, CUES } from './assets/zetti/zetti-audio.js?v=3';
+import { loadZettiAudio, ZettiReactions, CUES } from './assets/zetti/zetti-audio.js?v=5';
 
 const KIT = './assets/zetti/';
 const $ = (id) => document.getElementById(id);
@@ -12,7 +12,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const calm = new Set(['idle', 'look_around', 'blink']);
 const asleep = (a) => a.current.startsWith('sleep');
 
-let robot = null, audio = null, react = null, captions = {};
+let robot = null, audio = null, react = null, captions = {}, demo = null;
 delete CUES.look_around; // his idle glances stay silent here
 
 /* ---------- Sound ---------- */
@@ -21,10 +21,11 @@ const ready = loadZettiAudio(KIT + 'zetti-audio.json').then((kit) => {
   // The same voice in two languages, and captions that match what is said.
   const russian = window.zentroLang !== 'en';
   captions = russian ? kit.config.captions : kit.config.lines;
-  if (russian) audio.voiceUrl = (_, line) => `${KIT}voice/ru/${line}.mp3`;
+  audio.voice = russian ? 'ru' : 'en';
+  audio.voiceUrl = (language, line) => `${KIT}voice/${language === 'ru' ? 'ru/' : ''}${line}.mp3`;
   react = new ZettiReactions(audio, kit.config.reactions);
   audio.onLine = (line) => {
-    if (line) say(captions[line]); else hideCaption();
+    if (line) say(demo ? kit.config[demo === 'ru' ? 'captions' : 'lines'][line] : captions[line]); else hideCaption();
     if (jingle) jingle.volume = line ? 0.25 : 1;
   };
   setUpSoundPanel();
@@ -259,7 +260,11 @@ function choosePerch() {
     requestAnimationFrame(() => zetti.classList.remove('is-away'));
     moving = false;
     const name = perch.dataset.perch;
-    if (!visited.has(name)) { visited.add(name); act(name === 'download' ? 'excited' : 'wave', { loop: false }); }
+    if (!visited.has(name)) {
+      visited.add(name);
+      act({ download: 'excited', engine: 'curious' }[name] ?? 'wave', { loop: false });
+      if (name === 'engine') say(t('Я знаю больше. Но молчу.'), 5000);
+    }
     choosePerch();
   }, 180);
 }
@@ -287,9 +292,9 @@ async function bringToLife() {
   const can = document.documentElement.dataset.zettiSeason !== 'cap' && !reduced && !navigator.connection?.saveData && hasWebGL();
   if (can) {
     try {
-      const { createZetti } = await import(KIT + 'zetti-stage.js?v=3');
+      const { createZetti } = await import('./assets/3d/zetti-stage.js?v=5');
       robot = await createZetti(body, {
-        model: KIT + 'zetti.glb', sleepAfter: 60,
+        model: KIT + 'zetti.glb?v=5', sleepAfter: 60,
         onStart: (clip) => react?.start(clip),
         onLoop: (clip) => react?.loop(clip),
         onFrame: (dt) => { react?.update(robot?.animator.track.time ?? 0); physics(dt); },
@@ -305,5 +310,93 @@ async function bringToLife() {
 const start = () => (window.requestIdleCallback ?? setTimeout)(bringToLife, { timeout: 1500 });
 if (document.readyState === 'complete') start(); else addEventListener('load', start, { once: true });
 
+/* ---------- The other 3D scenes: each is made when it comes near ---------- */
+const scenes = {};
+let glasses = null; // whether this device can draw them, asked once
+function when(host, make) {
+  const near = new IntersectionObserver(async ([e]) => {
+    if (!e.isIntersecting) return;
+    near.disconnect();
+    if (navigator.connection?.saveData || !(glasses ??= hasWebGL())) return;
+    try {
+      const kit = await import('./assets/3d/scenes.js?v=5');
+      const lost = () => { delete scenes[host.id]; host.classList.remove('is-live'); };
+      scenes[host.id] = make(kit, { still: reduced, onLost: lost });
+      host.classList.add('is-live');
+    } catch (error) { console.warn('A 3D scene is off, its picture stays:', error); }
+  }, { rootMargin: '500px' });
+  near.observe(host);
+}
+const afterLoad = () => {
+  when($('hero-mark'), (kit, o) => kit.heroMark($('hero-mark'), o));
+  when($('voice-ring'), (kit, o) => kit.voiceRing($('voice-ring'), o));
+  when($('engine-scene'), (kit, o) => {
+    const scene = kit.engine($('engine-scene'), {
+      ...o, picture: 'assets/scenes/train.svg',
+      onCut: (from, to) => { $('engine-status').textContent = t('Источник {a} оборвался, источник {b} подхватил. Видео не остановилось.').replace('{a}', from).replace('{b}', to); },
+      onLost: () => { o.onLost(); $('engine-controls').hidden = true; },
+    });
+    $('engine-controls').hidden = false;
+    $('engine-cut').onclick = () => { if (scene.cut() && perch.dataset.perch === 'engine') act('happy'); };
+    return scene;
+  });
+};
+if (document.readyState === 'complete') afterLoad(); else addEventListener('load', afterLoad, { once: true });
+
+// The voice-over: Zetti introduces himself in the chosen language, and the
+// ring moves with what is really heard.
+$('voices').addEventListener('click', async (e) => {
+  const button = e.target.closest('button');
+  await ready;
+  if (!button || !audio) return;
+  touched = true;
+  audio.set({ muted: false });
+  await unlock();
+  const ring = scenes['voice-ring'];
+  if (ring && !ring.ear) {
+    const ear = ring.ear = audio.ctx.createAnalyser(), raw = new Uint8Array(256), loud = new Float32Array(28);
+    ear.fftSize = 512; ear.smoothingTimeConstant = 0.6;
+    audio.voiceBus.connect(ear);
+    ring.listen(() => {
+      if (!demo) return null;
+      ear.getByteFrequencyData(raw);
+      for (let i = 0; i < loud.length; i++) loud[i] = (raw[2 + i * 2] / 255) ** 3.2;
+      return loud;
+    });
+  }
+  audio.hush();
+  const language = demo = button.value;
+  for (const b of $('voices').children) b.setAttribute('aria-pressed', b === button);
+  ring?.change();
+  act('wave', { force: true, loop: false });
+  const mine = audio.say('intro', { priority: 5, voice: language });
+  await mine;
+  if (demo !== language || audio.speaking) return;
+  demo = null;
+  for (const b of $('voices').children) b.setAttribute('aria-pressed', false);
+});
+
+// The devices turn a little after the mouse; their thickness is real depth.
+const rig = $('rig');
+for (const device of rig.querySelectorAll('.solid')) {
+  for (let i = 1; i <= 7; i++) {
+    const layer = document.createElement('span');
+    layer.className = 'layer'; layer.style.setProperty('--n', i);
+    device.prepend(layer);
+  }
+}
+if (!reduced && matchMedia('(hover: hover)').matches) {
+  let tx = 0, ty = 0, cx = 0, cy = 0, moving3d = 0;
+  const step = () => {
+    cx += (tx - cx) * 0.09; cy += (ty - cy) * 0.09;
+    rig.style.setProperty('--mx', cx.toFixed(4)); rig.style.setProperty('--my', cy.toFixed(4));
+    moving3d = Math.abs(tx - cx) + Math.abs(ty - cy) > 0.002 ? requestAnimationFrame(step) : 0;
+  };
+  document.querySelector('.hero').addEventListener('pointermove', (e) => {
+    tx = (e.clientX / innerWidth) * 2 - 1; ty = (e.clientY / innerHeight) * 2 - 1;
+    if (!moving3d) moving3d = requestAnimationFrame(step);
+  }, { passive: true });
+}
+
 // For tests and the console only.
-window.zettiSite = { get robot() { return robot; }, get audio() { return audio; }, get perch() { return perch.dataset.perch; }, act };
+window.zettiSite = { scenes, get robot() { return robot; }, get audio() { return audio; }, get perch() { return perch.dataset.perch; }, act };
