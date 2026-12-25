@@ -2,7 +2,7 @@
 // `.perch` places, reacts to the interface (events "zentro:*" from app.js), and
 // talks only after the visitor has touched him or switched his sound on.
 // Without WebGL, with data saving or reduced motion his picture stays instead.
-import { loadZettiAudio, ZettiReactions, CUES } from './assets/zetti/zetti-audio.js?v=5';
+import { loadZettiAudio, ZettiReactions, CUES } from './assets/zetti/zetti-audio.js?v=6';
 
 const KIT = './assets/zetti/';
 const $ = (id) => document.getElementById(id);
@@ -263,7 +263,7 @@ function choosePerch() {
     if (!visited.has(name)) {
       visited.add(name);
       act({ download: 'excited', engine: 'curious' }[name] ?? 'wave', { loop: false });
-      if (name === 'engine') say(t('Я знаю больше. Но молчу.'), 5000);
+      if (name === 'engine') say(t('Вот о чём я молчал!'), 5000);
     }
     choosePerch();
   }, 180);
@@ -292,9 +292,9 @@ async function bringToLife() {
   const can = document.documentElement.dataset.zettiSeason !== 'cap' && !reduced && !navigator.connection?.saveData && hasWebGL();
   if (can) {
     try {
-      const { createZetti } = await import('./assets/3d/zetti-stage.js?v=5');
+      const { createZetti } = await import('./assets/3d/zetti-stage.js?v=6');
       robot = await createZetti(body, {
-        model: KIT + 'zetti.glb?v=5', sleepAfter: 60,
+        model: KIT + 'zetti.glb?v=6', sleepAfter: 60,
         onStart: (clip) => react?.start(clip),
         onLoop: (clip) => react?.loop(clip),
         onFrame: (dt) => { react?.update(robot?.animator.track.time ?? 0); physics(dt); },
@@ -319,7 +319,7 @@ function when(host, make) {
     near.disconnect();
     if (navigator.connection?.saveData || !(glasses ??= hasWebGL())) return;
     try {
-      const kit = await import('./assets/3d/scenes.js?v=5');
+      const kit = await import('./assets/3d/scenes.js?v=6');
       const lost = () => { delete scenes[host.id]; host.classList.remove('is-live'); };
       scenes[host.id] = make(kit, { still: reduced, onLost: lost });
       host.classList.add('is-live');
@@ -331,15 +331,83 @@ const afterLoad = () => {
   when($('hero-mark'), (kit, o) => kit.heroMark($('hero-mark'), o));
   when($('voice-ring'), (kit, o) => kit.voiceRing($('voice-ring'), o));
   when($('engine-scene'), (kit, o) => {
+    // The app's own order; Piped is off there until the visitor turns it on.
+    const names = [t('Движок Zentro'), 'Invidious', t('Прямой доступ'), 'Piped'], on = [true, true, true, false];
+    const status = $('engine-status'), boxes = names.map((name, i) => {
+      const row = document.createElement('label'), text = document.createElement('span'), box = document.createElement('input');
+      row.className = 'switch-row'; text.textContent = name;
+      Object.assign(box, { type: 'checkbox', className: 'switch', checked: on[i], onchange: () => scene.turnSource(i, box.checked) });
+      box.setAttribute('role', 'switch');
+      row.append(box, text);
+      return box;
+    });
+    $('sources').replaceChildren(...boxes.map((box) => box.parentElement));
+    const tell = ({ from, to, on: now }) => {
+      now.forEach((value, i) => { boxes[i].checked = value; boxes[i].parentElement.classList.toggle('is-active', i === to); });
+      status.textContent = to < 0
+        ? now.some(Boolean) ? t('Сейчас ни один источник не отвечает. Ждём первый, который вернётся.') : t('Все источники выключены. Включите любой, и видео продолжится.')
+        : from >= 0 && from !== to ? t('«{a}» замолчал, видео продолжает «{b}».').replace('{a}', names[from]).replace('{b}', names[to]) : t('Видео идёт через «{b}».').replace('{b}', names[to]);
+      $('engine-cut').disabled = to < 0;
+      if (from !== to && perch.dataset.perch === 'engine') act(to < 0 ? 'sad' : 'happy');
+    };
     const scene = kit.engine($('engine-scene'), {
-      ...o, picture: 'assets/scenes/train.svg',
-      onCut: (from, to) => { $('engine-status').textContent = t('Источник {a} оборвался, источник {b} подхватил. Видео не остановилось.').replace('{a}', from).replace('{b}', to); },
+      ...o, names, on, picture: 'assets/scenes/train.svg', stopped: t('Видео остановлено'), onChange: tell,
       onLost: () => { o.onLost(); $('engine-controls').hidden = true; },
     });
+    tell({ from: 0, to: 0, on });
     $('engine-controls').hidden = false;
-    $('engine-cut').onclick = () => { if (scene.cut() && perch.dataset.perch === 'engine') act('happy'); };
+    $('engine-cut').onclick = () => scene.cut();
     return scene;
   });
+  // Medians of the app's own measurements (Windows, 1080p, ten videos), in milliseconds.
+  const OLD = 1431, NEW = 532, READY = 365;
+  when($('race-scene'), (kit, o) => {
+    const fields = [$('race-old'), $('race-new')], button = $('race-run'), status = $('race-status'), name = $('race-new-name');
+    let need = NEW, timer = 0;
+    const scene = kit.race($('race-scene'), {
+      ...o, picture: 'assets/scenes/sea.svg',
+      onTime(which, ms, done) {
+        fields[which].textContent = ms + t(' мс');
+        if (which || !done) return;
+        button.disabled = false; button.textContent = t('Ещё раз');
+        const times = (OLD / need).toFixed(1);
+        status.textContent = t('Движок показал первый кадр в {n} раза раньше.').replace('{n}', window.zentroLang === 'en' ? times : times.replace('.', ','));
+      },
+    });
+    // The app waits a quarter of a second too, so that a passing pointer loads nothing.
+    const rest = () => { clearTimeout(timer); if (!button.disabled) timer = setTimeout(() => { scene.prepare(true); status.textContent = t('Начало готово. Нажимайте.'); }, 250); };
+    const leave = () => { clearTimeout(timer); scene.prepare(false); if (!scene.racing) status.textContent = ''; };
+    button.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') rest(); });
+    button.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') leave(); });
+    button.addEventListener('focus', () => { if (button.matches(':focus-visible')) rest(); });
+    button.addEventListener('blur', leave);
+    button.addEventListener('click', () => {
+      clearTimeout(timer);
+      need = scene.prepared ? READY : NEW;
+      name.textContent = need === READY ? t('Движок, начало готово') : t('Движок Zentro');
+      status.textContent = '';
+      button.disabled = !o.still;
+      scene.run(OLD, need);
+    });
+    return scene;
+  });
+  // Without 3D the measured numbers stay, and what only moves a scene goes away.
+  const flat = !!navigator.connection?.saveData || !(glasses ??= hasWebGL());
+  $('shelf-box').hidden = flat;
+  if (flat) for (const el of [$('race-scene'), $('race-run'), $('race-status'), document.querySelector('.race .try')]) el.hidden = true;
+  when($('shelf-scene'), (kit, o) => {
+    const films = [['vinyl', 'Вечер с винилом: джаз без рекламы'], ['sea', 'Маяки северного берега'], ['rocket', 'Как проходит запуск: 10 минут до старта'], ['ramen', 'Рамен дома, без спешки'], ['pitch', 'Разбор атаки за три минуты'], ['train', 'Ночной поезд через горы']];
+    const scene = kit.shelf($('shelf-scene'), {
+      ...o, pictures: films.map(([file]) => `assets/scenes/${file}.svg`),
+      onFront: (i) => { $('shelf-title').textContent = t(films[i][1]); },
+      onLost: () => { o.onLost(); $('shelf-box').hidden = true; },
+    });
+    $('shelf-back').onclick = () => scene.step(-1);
+    $('shelf-next').onclick = () => scene.step(1);
+    return scene;
+  });
+  // Without a pointer that can rest on a button there is nothing to hover.
+  if (!matchMedia('(hover: hover)').matches) document.querySelector('.race .try').textContent = t('Попробуйте: нажмите и сравните.');
 };
 if (document.readyState === 'complete') afterLoad(); else addEventListener('load', afterLoad, { once: true });
 
