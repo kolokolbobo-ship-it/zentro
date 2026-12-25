@@ -24,8 +24,10 @@ const List<String> _codecs = <String>[
   'webvtt', 'mov_text', //
 ];
 
-/// No `udp` and `rtp`, which MediaKit allows. `file` is for downloads.
-const List<String> _protocols = <String>['file', 'tcp', 'tls', 'http', 'https', 'crypto', 'data'];
+/// What the lists of a broadcast may lead to. No `udp` and `rtp`, which MediaKit
+/// allows, no `file`: libmpv opens downloads by itself. And no `http`: without a
+/// certificate a list could lead to any device in the person's own network.
+const List<String> _protocols = <String>['tcp', 'tls', 'https', 'crypto', 'data'];
 
 /// Must be done before the first video opens. [roots] is a file with the
 /// certificates to trust; the app brings its own, see [_webRoots].
@@ -47,6 +49,9 @@ Future<void> limitEngine(Player player, {String? roots}) async {
   );
   await engine.setProperty('vd-lavc-o', codecs);
   await engine.setProperty('ad-lavc-o', codecs);
+  // Otherwise it loads until its memory is full: the whole sound of a video, of
+  // which somebody may watch ten seconds.
+  await engine.setProperty('cache-secs', '60');
   // Left to itself libmpv takes any certificate, so that whoever runs the
   // network could put a video of their own in place of the real one.
   final String? trusted = roots ?? await _webRoots();

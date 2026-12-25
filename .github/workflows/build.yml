@@ -27,6 +27,13 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Test the source engine
+        shell: pwsh
+        working-directory: rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo test --locked
+
       - name: Resolve packages
         run: flutter pub get
 
@@ -85,6 +92,13 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+
+      - name: Test the source engine
+        working-directory: rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo test --locked
 
       - name: Resolve packages
         run: flutter pub get

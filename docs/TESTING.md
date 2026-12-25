@@ -76,7 +76,7 @@ Developer Mode, Windows builds need the plugin links in
 | Secure storage | Android Keystore write/read/delete | Pending |
 | APK install | `adb install` release APK | Pass (2026-12-15, `adb install -r`) |
 
-## Metadata sources: YouTube.js sidecar + fallbacks (2026-12-15)
+## Metadata sources: YouTube.js sidecar + fallbacks (2026-12-15; the sidecar was removed on 2026-12-25)
 
 | Check | Status |
 | --- | --- |

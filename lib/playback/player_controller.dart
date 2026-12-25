@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../engine/zentro_engine.dart';
 import 'playback_diagnostics.dart';
 import 'engine_limits.dart';
 import 'playback_models.dart';
+import 'preloader.dart';
 import 'source_manager.dart';
 
 /// Set from `main()` before `runApp` when the Android device channel reports
@@ -39,7 +41,10 @@ VideoControllerConfiguration _videoControllerConfiguration() {
 class PlaybackController extends ChangeNotifier {
   PlaybackController({required this._sourceManager, this.autoplay = true, this._audioLanguage = originalAudio}) {
     _player = Player();
-    _limited = limitEngine(_player);
+    _limited = Future.wait(<Future<void>>[
+      limitEngine(_player),
+      ZentroEngine.attach(_player).then((bool attached) => _attached = attached),
+    ]);
     // Whoever opens a video waits for it, and hears of a failure there.
     _limited.ignore();
     _videoController = VideoController(
@@ -60,6 +65,9 @@ class PlaybackController extends ChangeNotifier {
   /// Whether a video starts by itself. Follows the setting while the app runs.
   bool autoplay;
 
+  /// The quality a video opens in has at most so many lines; null is no limit.
+  int? maxLines = 1080;
+
   /// The voice-over to take where a video has one: `original` or a language.
   String _audioLanguage;
   String get audioLanguage => _audioLanguage;
@@ -72,6 +80,7 @@ class PlaybackController extends ChangeNotifier {
 
   late final Player _player;
   late final Future<void> _limited;
+  bool _attached = false;
 
   /// What the viewer wants, whatever the engine is doing at the moment: a
   /// stream that dies before its first frame must not turn into a pause, or
@@ -80,6 +89,27 @@ class PlaybackController extends ChangeNotifier {
   Duration _resumeAt = Duration.zero;
 
   Duration get _resumePoint => _position > Duration.zero ? _position : _resumeAt;
+
+  /// Where this stream had to begin, until it is safely past that. On Android
+  /// MediaKit jumps to zero whenever the picture gets a surface of another
+  /// size, which is at every change of quality and at every resumed video.
+  Duration? _heldStart;
+  DateTime _lastHold = DateTime(0);
+
+  /// True when [value] comes from such a jump, and undoes it.
+  bool _undoesJump(Duration value) {
+    final Duration? start = _heldStart;
+    if (start == null) return false;
+    if (value > start + const Duration(seconds: 4)) _heldStart = null;
+    if (value >= start - const Duration(seconds: 2)) return false;
+    final DateTime now = DateTime.now();
+    if (now.difference(_lastHold) > const Duration(milliseconds: 500)) {
+      _lastHold = now;
+      unawaited(_player.seek(start));
+    }
+    return true;
+  }
+
   late final VideoController _videoController;
   final List<StreamSubscription<dynamic>> _subscriptions = <StreamSubscription<dynamic>>[];
 
@@ -184,6 +214,7 @@ class PlaybackController extends ChangeNotifier {
         _notify();
       }),
       _player.stream.position.listen((Duration value) {
+        if (_undoesJump(value)) return;
         _position = value;
         final DateTime now = DateTime.now();
         if (now.difference(_lastPositionNotify) >= const Duration(milliseconds: 180)) {
@@ -297,6 +328,7 @@ class PlaybackController extends ChangeNotifier {
     _beginDiagnostic();
     _wantsToPlay = autoplay;
     _resumeAt = startAt;
+    _heldStart = null;
     _videoId = videoId;
     _liveHint = false;
     _error = null;
@@ -364,7 +396,7 @@ class PlaybackController extends ChangeNotifier {
     _qualities = result.qualities;
     _audioTracks = result.audioTracks;
     _subtitles = result.subtitles;
-    _selectedQualityId = result.bestQuality?.id;
+    _selectedQualityId = result.startQuality(maxLines)?.id;
     _selectedAudioId = silent ? 'off' : (chosen == null ? null : result.matching(chosen)?.id);
     _selectedSubtitleId = null;
     _duration = Duration.zero;
@@ -388,13 +420,20 @@ class PlaybackController extends ChangeNotifier {
     _completed = false;
     _error = null;
     _errorDetail = null;
+    _heldStart = null;
     _notify();
 
     final PlaybackQuality? quality = _selectedQuality;
-    final String url = quality?.url ?? result.videoUrl;
     _diag('media_open_started', sourceId: result.sourceId);
     try {
       await _limited;
+      // Both files at once, while the engine is still opening the first.
+      if (_attached) {
+        Preloader.load(quality, _separateSound(quality), started: startAt > Duration.zero).ignore();
+      }
+      final String url = await _addressOf(quality?.url ?? result.videoUrl, quality?.file);
+      await ZentroEngine.admit(_player, url);
+      if (_disposed || generation != _generation) return;
       // The start is part of the request: a seek sent before the stream has
       // loaded is lost, and the video would begin from zero.
       await _player.open(
@@ -405,7 +444,10 @@ class PlaybackController extends ChangeNotifier {
 
       await _applyAudioTrack(quality, wait: true, at: startAt);
       await _applySubtitle();
-      if (startAt > Duration.zero) _position = startAt;
+      if (startAt > Duration.zero) {
+        _position = startAt;
+        if (Platform.isAndroid && !result.isLive) _heldStart = startAt;
+      }
       await _player.setRate(_rate);
       await _player.setVolume(_muted ? 0 : _volume);
       if (_disposed || generation != _generation) return;
@@ -420,6 +462,15 @@ class PlaybackController extends ChangeNotifier {
       // to the next source instead of surfacing a dead stream URL.
       rethrow;
     }
+  }
+
+  Future<String> _addressOf(String url, EngineFile? file) async =>
+      file == null || !_attached ? url : await ZentroEngine.addressOf(file);
+
+  /// The sound that has a file of its own beside [quality].
+  PlaybackAudioTrack? _separateSound(PlaybackQuality? quality) {
+    final PlaybackAudioTrack? track = _activeAudio;
+    return track == null || (quality?.hasAudio ?? false) && !(_result?.isVoiceOver(track) ?? false) ? null : track;
   }
 
   Future<void> _applyAudioTrack(PlaybackQuality? quality, {required bool wait, required Duration at}) async {
@@ -444,7 +495,7 @@ class PlaybackController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 120));
     }
     final int generation = _generation;
-    await _player.setAudioTrack(AudioTrack.uri(track.url, title: track.label));
+    await _player.setAudioTrack(AudioTrack.uri(await _addressOf(track.url, track.file), title: track.label));
     // A sound stream added in the middle is read from its beginning, at the
     // slow pace YouTube gives to such requests: the picture would wait for
     // minutes, or go on in silence. Going to the same place once more moves the
@@ -566,6 +617,7 @@ class PlaybackController extends ChangeNotifier {
     Duration next = position;
     if (next < Duration.zero) next = Duration.zero;
     if (_duration > Duration.zero && next > _duration) next = _duration;
+    _heldStart = null;
     _position = next;
     _resumeAt = next;
     _completed = false;
@@ -621,6 +673,7 @@ class PlaybackController extends ChangeNotifier {
     _diag('request_cancelled', sourceId: _result?.sourceId);
     _diagnosticActive = false;
     _generation++;
+    _heldStart = null;
     _videoId = null;
     _result = null;
     _error = null;

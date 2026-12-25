@@ -63,8 +63,7 @@ class Video {
   final String channelTitle;
 
   /// Channel avatar as reported by the source item itself (Piped
-  /// `uploaderAvatar`, Invidious `authorThumbnails`, YouTube.js author
-  /// thumbnails). Not persisted in the videos table; the watch page falls
+  /// `uploaderAvatar`, Invidious `authorThumbnails`, or the engine). Not persisted in the videos table; the watch page falls
   /// back to the separately fetched [Channel] avatar when this is empty.
   final String channelAvatarUrl;
   final DateTime? publishedAt;
@@ -357,6 +356,9 @@ class HistoryEntry {
   bool get isNearlyFinished => progress >= 0.95;
 }
 
+/// Where to look. The two have different videos.
+enum VideoSite { youtube, peertube }
+
 enum SearchKind { videos, channels, playlists }
 
 enum SearchSort { relevance, date, views }
@@ -372,6 +374,7 @@ class SearchQuery {
     this.sort = SearchSort.relevance,
     this.date = SearchDateFilter.any,
     this.duration = SearchDurationFilter.any,
+    this.site = VideoSite.youtube,
   });
 
   final String text;
@@ -379,6 +382,7 @@ class SearchQuery {
   final SearchSort sort;
   final SearchDateFilter date;
   final SearchDurationFilter duration;
+  final VideoSite site;
 
   bool get isEmpty => text.trim().isEmpty;
 
@@ -388,6 +392,7 @@ class SearchQuery {
     SearchSort? sort,
     SearchDateFilter? date,
     SearchDurationFilter? duration,
+    VideoSite? site,
   }) {
     return SearchQuery(
       text: text ?? this.text,
@@ -395,6 +400,7 @@ class SearchQuery {
       sort: sort ?? this.sort,
       date: date ?? this.date,
       duration: duration ?? this.duration,
+      site: site ?? this.site,
     );
   }
 

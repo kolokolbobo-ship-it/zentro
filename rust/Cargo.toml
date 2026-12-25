@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["zentro_newpipe_extractor", "zentro_engine"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+# A panic must be caught at the border to Dart and libmpv, not end the app.
+panic = "unwind"

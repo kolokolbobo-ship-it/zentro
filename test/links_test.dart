@@ -21,7 +21,7 @@ void main() {
       expect(zentroVideoIdFromUri(uri), isNull, reason: link);
       expect(deepLinkTarget(uri), anyOf(isNull, '/home'), reason: link);
     }
-    expect(zentroVideoIdFromUri(Uri.parse('zentro://watch/${'a' * 65}')), isNull);
+    expect(zentroVideoIdFromUri(Uri.parse('zentro://watch/${'a' * 129}')), isNull);
   });
 
   testWidgets('a link opens its page once, over the page before it', (WidgetTester tester) async {
@@ -66,5 +66,16 @@ void main() {
     expect(deepLinkTarget(Uri.parse('zentro://playlist/PLx-1_2')), '/playlist/PLx-1_2');
     expect(deepLinkTarget(Uri.parse('zentro://auth?code=x')), '/home');
     expect(deepLinkTarget(Uri.parse('/watch/dQw4w9WgXcQ')), isNull);
+  });
+
+  test('a video of PeerTube is shared by its own page', () {
+    const String id = 'pt-8B5QmoLSS3mWJ4fmZZu3Ye-dmlkZW8uYmxlbmRlci5vcmc';
+    expect(isMediaId(id), isTrue);
+    expect(zentroVideoLink(id), 'https://video.blender.org/w/8B5QmoLSS3mWJ4fmZZu3Ye');
+    expect(zentroVideoLink('aqz-KE-bpKQ'), endsWith('/share/aqz-KE-bpKQ'));
+    // An address with more in it than a server: a.org/x, u@a.org, and no base64.
+    for (final String bad in <String>['pt-abc-YS5vcmcveA', 'pt-abc-dUBhLm9yZw', 'pt-abcdefgh-%%%']) {
+      expect(zentroVideoLink(bad), endsWith('/share/$bad'), reason: bad);
+    }
   });
 }

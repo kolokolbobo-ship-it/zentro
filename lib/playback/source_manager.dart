@@ -4,18 +4,19 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../core/cancellation.dart';
+import '../../core/peertube_ids.dart';
 import 'playback_diagnostics.dart';
 import 'playback_models.dart';
+import 'sources/engine_source.dart';
 import 'sources/explode_source.dart';
-import 'sources/invidious_source.dart';
 import 'sources/piped_source.dart';
 import 'sources/video_source.dart';
 
 /// Coordinates the registered [VideoSource]s.
 ///
-/// Resolution is a race: every healthy source starts at once and the first
-/// result whose stream URL passes validation wins; the losers are cancelled
-/// through their tokens. Cooling-down sources (recently failed) are only
+/// Resolution is a race: the first source starts, the other healthy ones follow
+/// after [headStart] or as soon as it fails, and the first result whose stream
+/// URL passes validation wins; the losers are cancelled through their tokens. Cooling-down sources (recently failed) are only
 /// tried when every healthy source has already failed fast — never after a
 /// full-budget timeout, so worst-case latency stays bounded by
 /// [attemptTimeout] per phase. A new resolve for a different video cancels
@@ -29,12 +30,26 @@ class SourceManager {
     this.betterWithin = const Duration(seconds: 3),
     this.probeUrls = true,
     this.urlProbe,
-  }) : sources = List<VideoSource>.unmodifiable(sources ??
-            <VideoSource>[
-              InvidiousSource(),
-              PipedSource(),
-              const ExplodeSource(),
-            ]);
+    Duration? headStart,
+  }) : headStart = headStart ?? (sources == null ? const Duration(milliseconds: 1500) : Duration.zero),
+       sources = List<VideoSource>.unmodifiable(
+         sources ??
+             <VideoSource>[
+               const EngineSource.youtube(),
+               const EngineSource.peertube(),
+               const EngineSource.invidious(),
+               const ExplodeSource(),
+               PipedSource(),
+             ],
+       );
+
+  /// Sources that take no part, by their ids. Piped is an old companion whose
+  /// servers rarely work; the settings switch it on.
+  Set<String> disabled = const <String>{'piped'};
+
+  /// How long the first source is alone. It nearly always answers in that time,
+  /// and then nobody else is asked for nothing.
+  final Duration headStart;
 
   final List<VideoSource> sources;
   final Duration cacheTtl;
@@ -57,6 +72,7 @@ class SourceManager {
   final Map<String, _CachedResult> _cache = <String, _CachedResult>{};
   final Map<String, DateTime> _coolingUntil = <String, DateTime>{};
   final Map<String, Future<PlaybackSourceResult>> _inFlight = <String, Future<PlaybackSourceResult>>{};
+  final Set<String> _ahead = <String>{};
   final Map<String, List<RequestCanceller>> _activeCancellers = <String, List<RequestCanceller>>{};
 
   bool isCoolingDown(String sourceId, {DateTime? now}) {
@@ -95,6 +111,7 @@ class SourceManager {
     bool live = false,
     bool force = false,
     int? diagnosticRequestId,
+    bool ahead = false,
   }) {
     if (videoId.trim().isEmpty) {
       return Future<PlaybackSourceResult>.error(
@@ -102,13 +119,20 @@ class SourceManager {
       );
     }
     final String key = _key(videoId, live);
+    // From now on somebody waits for it.
+    if (!ahead) _ahead.remove(key);
     if (!force) {
       final PlaybackSourceResult? hit = cached(videoId, live: live);
       if (hit != null) return Future<PlaybackSourceResult>.value(hit);
       final Future<PlaybackSourceResult>? pending = _inFlight[key];
       if (pending != null) return pending;
     }
-    _cancelInFlight(except: null);
+    if (ahead) {
+      cancelAhead();
+      _ahead.add(key);
+    } else {
+      _cancelInFlight(_activeCancellers.keys);
+    }
     final List<RequestCanceller> cancellers = <RequestCanceller>[];
     _activeCancellers[key] = cancellers;
     final Future<PlaybackSourceResult> future = _resolveInternal(
@@ -119,15 +143,26 @@ class SourceManager {
     );
     _inFlight[key] = future;
     return future.whenComplete(() {
-      if (identical(_inFlight[key], future)) _inFlight.remove(key);
+      if (identical(_inFlight[key], future)) {
+        _inFlight.remove(key);
+        _ahead.remove(key);
+      }
       if (identical(_activeCancellers[key], cancellers)) _activeCancellers.remove(key);
     });
   }
 
-  void _cancelInFlight({required String? except}) {
-    for (final MapEntry<String, List<RequestCanceller>> entry in _activeCancellers.entries) {
-      if (entry.key == except) continue;
-      for (final RequestCanceller canceller in entry.value) {
+  /// Ends the searches begun with `ahead` that nobody waits for.
+  void cancelAhead() {
+    _cancelInFlight(_ahead);
+    // The next one to ask for the same video must not get the cancelled search.
+    _ahead
+      ..forEach(_inFlight.remove)
+      ..clear();
+  }
+
+  void _cancelInFlight(Iterable<String> keys) {
+    for (final String key in keys) {
+      for (final RequestCanceller canceller in List<RequestCanceller>.of(_activeCancellers[key] ?? const <RequestCanceller>[])) {
         canceller.cancel('superseded');
       }
     }
@@ -141,7 +176,15 @@ class SourceManager {
   }) async {
     final DateTime now = DateTime.now();
     final List<VideoSource> supported =
-        sources.where((VideoSource source) => source.supportedOnCurrentPlatform).toList(growable: false);
+        sources
+            .where(
+              (VideoSource source) =>
+                  source.supportedOnCurrentPlatform &&
+                  !disabled.contains(source.id) &&
+                  // Never a video of one site in place of one of the other.
+                  (source.id == EngineSource.peertubeId) == isPeerTubeId(videoId),
+            )
+            .toList(growable: false);
     final List<VideoSource> ready = supported
         .where((VideoSource source) => !isCoolingDown(source.id, now: now))
         .toList(growable: false);
@@ -200,6 +243,7 @@ class SourceManager {
     final Map<String, RequestCanceller> cancellers = <String, RequestCanceller>{};
     final Set<String> pendingIds = candidates.map((VideoSource s) => s.id).toSet();
     bool settled = false;
+    final Completer<void> leaderFailed = Completer<void>();
     final Stopwatch clock = Stopwatch()..start();
 
     void log(String event, {String? sourceId, String? detail}) {
@@ -241,6 +285,7 @@ class SourceManager {
     void onFailure(VideoSource source, String message, {bool cooldown = true}) {
       if (settled) return;
       pendingIds.remove(source.id);
+      if (source == candidates.first) leaderFailed.complete();
       raceAttempts.add(SourceAttempt(sourceId: source.id, sourceLabel: source.label, message: message));
       if (cooldown) {
         _coolingUntil[source.id] = DateTime.now().add(failureCooldown);
@@ -266,15 +311,21 @@ class SourceManager {
       cancellers[source.id] = canceller;
       activeCancellers.add(canceller);
       unawaited(() async {
-        log('source_resolution_started', sourceId: source.id);
         try {
+          if (source != candidates.first && headStart > Duration.zero) {
+            await Future.any(<Future<void>>[leaderFailed.future, canceller.dioToken.whenCancel, Future<void>.delayed(headStart)]);
+            if (settled) return;
+            if (canceller.isCancelled) throw PlaybackSourceException('cancelled');
+          }
+          log('source_resolution_started', sourceId: source.id);
           final PlaybackSourceResult result =
               await source.resolve(videoId, live: live, canceller: canceller);
           if (settled) return;
           if (result.videoUrl.trim().isEmpty) {
             throw PlaybackSourceException('The source returned an empty stream URL.');
           }
-          if (probeUrls && !result.isLive && !result.isHls) {
+          // The engine has already loaded a byte of what it hands out.
+          if (probeUrls && !result.isLive && !result.isHls && result.qualities.every((PlaybackQuality q) => q.file == null)) {
             final Future<bool> Function(String) probe = urlProbe ?? _probeUrl;
             // Video and separate-audio probes run concurrently; awaiting
             // them serially would add a full round-trip to startup.

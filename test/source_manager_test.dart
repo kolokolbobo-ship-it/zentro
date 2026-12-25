@@ -256,4 +256,84 @@ void main() {
     expect(secondResult.videoUrl, contains('/two'));
     expect(slow.seenCancellers.first?.isCancelled, isTrue);
   });
+
+  test('the others are not asked while the first one answers in time', () async {
+    final _FakeSource first = _FakeSource(id: 'first', label: 'First', delay: const Duration(milliseconds: 20));
+    final _FakeSource second = _FakeSource(id: 'second', label: 'Second');
+    final SourceManager manager = SourceManager(sources: <VideoSource>[first, second], headStart: const Duration(milliseconds: 200));
+    expect((await manager.resolve('abc')).sourceId, 'first');
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    expect(second.calls, 0);
+  });
+
+  test('a first source that is slow or fails does not hold up the others', () async {
+    for (final _FakeSource first in <_FakeSource>[
+      _FakeSource(id: 'first', label: 'First', failure: 'down'),
+      _FakeSource(id: 'first', label: 'First', delay: const Duration(seconds: 3)),
+    ]) {
+      final SourceManager manager = SourceManager(
+        sources: <VideoSource>[first, _FakeSource(id: 'second', label: 'Second')],
+        headStart: Duration(milliseconds: first.failure == null ? 50 : 2000),
+      );
+      final Stopwatch clock = Stopwatch()..start();
+      expect((await manager.resolve('abc')).sourceId, 'second');
+      expect(clock.elapsedMilliseconds, lessThan(1000));
+    }
+  });
+
+  test('a video of PeerTube is asked of PeerTube alone, and no other of it', () async {
+    final _FakeSource peertube = _FakeSource(id: 'peertube', label: 'PeerTube');
+    final _FakeSource youtube = _FakeSource(id: 'youtube', label: 'YouTube');
+    final SourceManager manager = SourceManager(sources: <VideoSource>[youtube, peertube]);
+    expect((await manager.resolve('pt-8B5QmoLSS3mWJ4fmZZu3Ye-dmlkZW8uYmxlbmRlci5vcmc')).sourceId, 'peertube');
+    expect((await manager.resolve('aqz-KE-bpKQ')).sourceId, 'youtube');
+    // Eleven signs that only begin the same way.
+    expect((await manager.resolve('pt-KE-bpKQ1')).sourceId, 'youtube');
+    expect((youtube.calls, peertube.calls), (2, 1));
+  });
+
+  test('a source that was switched off takes no part', () async {
+    final _FakeSource piped = _FakeSource(id: 'piped', label: 'Piped');
+    final SourceManager manager = SourceManager(sources: <VideoSource>[piped]);
+    await expectLater(manager.resolve('abc'), throwsA(isA<PlaybackException>()));
+    manager.disabled = const <String>{};
+    expect((await manager.resolve('abc')).sourceId, 'piped');
+  });
+
+  test('a search ahead of time ends when nobody waits for it, and never one that somebody does', () async {
+    const Duration delay = Duration(milliseconds: 60);
+    final _FakeSource source = _FakeSource(id: 'a', label: 'A', delay: delay);
+    final SourceManager manager = SourceManager(sources: <VideoSource>[source]);
+
+    final Future<PlaybackSourceResult> dropped = manager.resolve('one', ahead: true);
+    final Future<void> refused = expectLater(dropped, throwsA(isA<PlaybackException>()));
+    manager.cancelAhead();
+    // Asked for at once after that, it is a search of its own.
+    expect((await manager.resolve('one')).sourceId, 'a');
+    await refused;
+    expect(source.calls, 2);
+
+    final Future<PlaybackSourceResult> ahead = manager.resolve('two', ahead: true);
+    final Future<PlaybackSourceResult> opened = manager.resolve('two');
+    manager.cancelAhead();
+    expect((await ahead).videoUrl, (await opened).videoUrl);
+    expect(source.calls, 3, reason: 'both share one search');
+
+    final Future<PlaybackSourceResult> playing = manager.resolve('three');
+    manager.resolve('four', ahead: true).ignore();
+    expect((await playing).videoUrl, contains('three'));
+  });
+
+  test('a video opens in Full HD at most, unless the settings ask for more', () {
+    PlaybackQuality q(int width, int height, [int fps = 30]) =>
+        PlaybackQuality(id: '$height-$fps', label: '', height: height, width: width, fps: fps, url: 'https://x.invalid', hasAudio: true);
+    PlaybackSourceResult r(List<PlaybackQuality> qualities) =>
+        PlaybackSourceResult(sourceId: 'a', sourceLabel: 'A', videoUrl: '', qualities: qualities);
+    final PlaybackSourceResult wide = r(<PlaybackQuality>[q(3840, 2160), q(1920, 1080), q(1920, 1080, 60), q(640, 360)]);
+    expect(wide.startQuality(1080)!.id, '1080-60');
+    expect(wide.startQuality(null)!.id, '2160-30');
+    expect(r(<PlaybackQuality>[q(1080, 1920), q(720, 1280)]).startQuality(1080)!.height, 1920);
+    expect(r(<PlaybackQuality>[q(3840, 2160), q(2560, 1440)]).startQuality(1080)!.height, 1440);
+    expect(r(const <PlaybackQuality>[]).startQuality(1080), isNull);
+  });
 }

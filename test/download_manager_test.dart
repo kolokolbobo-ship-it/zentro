@@ -121,4 +121,73 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 250));
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a file comes in pieces, goes on where it stopped, and survives a server without ranges', () async {
+    // The test framework answers every request with 400 otherwise.
+    HttpOverrides.global = null;
+    final Directory tmp = await Directory.systemTemp.createTemp('zentro_pieces');
+    addTearDown(() => tmp.delete(recursive: true));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (MethodCall _) async => tmp.path);
+    final AppDatabase db = await AppDatabase.open(path: '${tmp.path}/test.db', factory: databaseFactoryFfi);
+    addTearDown(db.close);
+
+    final Uint8List file = Uint8List.fromList(List<int>.generate(20 * 1024 * 1024 + 5, (int i) => (i * 31 + (i >> 9)) & 255));
+    final List<String?> asked = <String?>[];
+    bool ranges = true;
+    // Refuses the second piece the first time, as a broken connection would.
+    bool breaks = true;
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((HttpRequest request) async {
+      final String? range = request.headers.value('range');
+      if (range != 'bytes=8388608-8388608') asked.add(range);
+      if (!ranges || range == null) {
+        request.response.add(file);
+      } else {
+        final List<int> ends = range.substring(6).split('-').map(int.parse).toList();
+        if (ends[0] == 8388608 && breaks) {
+          breaks = false;
+          request.response.statusCode = 503;
+        } else {
+          final int end = ends[1] >= file.length ? file.length - 1 : ends[1];
+          request.response
+            ..statusCode = 206
+            ..headers.set('content-range', 'bytes ${ends[0]}-$end/${file.length}')
+            ..add(Uint8List.sublistView(file, ends[0], end + 1));
+        }
+      }
+      await request.response.close();
+    });
+
+    final DownloadManager manager = DownloadManager(sourceManager: SourceManager(), dao: db.downloads);
+    addTearDown(manager.dispose);
+    Future<DownloadRecord> end(String id) async {
+      for (int i = 0; i < 100; i++) {
+        final DownloadRecord record = manager.recordFor(id)!;
+        if (record.status == 'completed' || record.status == 'error') return record;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      fail('still running');
+    }
+
+    Future<DownloadRecord> start(String label) => manager.enqueue(
+      video: const Video(id: 'xzusELQ8lJU', title: '', channelId: '', channelTitle: ''),
+      quality: PlaybackQuality(id: label, label: label, height: 360, url: 'http://127.0.0.1:${server.port}/v.mp4', hasAudio: true),
+    );
+
+    final DownloadRecord first = await start('360p');
+    expect((await end(first.id)).status, 'error');
+    await manager.resume(first.id);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final DownloadRecord done = await end(first.id);
+    expect(done.status, 'completed', reason: done.error);
+    expect(await File(done.videoPath).readAsBytes(), file);
+    expect(asked, <String>['bytes=0-8388607', 'bytes=8388608-16777215', 'bytes=8388608-16777215', 'bytes=16777216-25165823']);
+
+    ranges = false;
+    final DownloadRecord whole = await end((await start('480p')).id);
+    expect(whole.status, 'completed', reason: whole.error);
+    expect(await File(whole.videoPath).readAsBytes(), file);
+  }, timeout: const Timeout(Duration(minutes: 1)));
 }

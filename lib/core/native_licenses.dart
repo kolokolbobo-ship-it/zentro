@@ -24,6 +24,17 @@ void registerNativeLicenses() => LicenseRegistry.addLicense(() async* {
     '${await rootBundle.loadString('LICENSE')}',
   );
   yield LicenseEntryWithLineBreaks(
+    const <String>['NewPipe Extractor'],
+    'The YouTube part of Zentro\'s source engine was ported to Rust from NewPipe '
+    'Extractor, © Christian Schabesberger and the NewPipe contributors, under the '
+    'GNU General Public License, version 3 or later.\n'
+    'https://github.com/TeamNewPipe/NewPipeExtractor\n\n${await rootBundle.loadString('LICENSE')}',
+  );
+  yield LicenseEntryWithLineBreaks(
+    const <String>['Rust packages of the source engine'],
+    await rootBundle.loadString('licenses/rust-crates.txt'),
+  );
+  yield LicenseEntryWithLineBreaks(
     const <String>['Microsoft WebView2 SDK'],
     await rootBundle.loadString('licenses/WebView2-BSD-3-Clause.txt'),
   );

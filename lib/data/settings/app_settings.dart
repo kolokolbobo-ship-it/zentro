@@ -18,6 +18,10 @@ class AppSettings {
     this.zettiSound = true,
     this.audioLanguage = 'original',
     this.recommendationResetAtMs = 0,
+    this.bestQualityAtStart = false,
+    this.preload = true,
+    this.usePiped = false,
+    this.invidiousServers = const <String>[],
   });
 
   final ThemePreference theme;
@@ -49,6 +53,20 @@ class AppSettings {
   /// this are ignored by the recommendation engine.
   final int recommendationResetAtMs;
 
+  /// Open videos in the best quality there is, or else in Full HD.
+  final bool bestQualityAtStart;
+
+  int? get maxStartLines => bestQualityAtStart ? null : 1080;
+
+  /// Load the beginning of a video when somebody points at it.
+  final bool preload;
+
+  /// Whether Piped takes part as a source.
+  final bool usePiped;
+
+  /// Addresses of Invidious servers; empty for those Zentro knows.
+  final List<String> invidiousServers;
+
   AppSettings copyWith({
     ThemePreference? theme,
     String? regionCode,
@@ -61,6 +79,10 @@ class AppSettings {
     bool? zettiSound,
     String? audioLanguage,
     int? recommendationResetAtMs,
+    bool? bestQualityAtStart,
+    bool? preload,
+    bool? usePiped,
+    List<String>? invidiousServers,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -74,6 +96,10 @@ class AppSettings {
       zettiSound: zettiSound ?? this.zettiSound,
       audioLanguage: audioLanguage ?? this.audioLanguage,
       recommendationResetAtMs: recommendationResetAtMs ?? this.recommendationResetAtMs,
+      bestQualityAtStart: bestQualityAtStart ?? this.bestQualityAtStart,
+      preload: preload ?? this.preload,
+      usePiped: usePiped ?? this.usePiped,
+      invidiousServers: invidiousServers ?? this.invidiousServers,
     );
   }
 }

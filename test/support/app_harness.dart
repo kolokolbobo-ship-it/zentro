@@ -283,7 +283,7 @@ class AppHarness {
     dotAll: true,
   );
   static final RegExp _names = RegExp(
-    r'\b(Zentro|ZENTRO|YouTube|Music|Google|Shorts|LIVE|Zetti|Ctrl|GitHub|QR|Wi-Fi|PiP|English|Enter)\b',
+    r'\b(Zentro|ZENTRO|YouTube|Music|Google|Shorts|LIVE|Zetti|Ctrl|GitHub|QR|Wi-Fi|PiP|English|Enter|Invidious|Piped|PeerTube|Full HD)\b',
   );
 
   void checkLanguage(String place) {

@@ -1,3 +1,5 @@
+import 'peertube_ids.dart';
+
 /// Zentro's own video links.
 ///
 /// Canonical share URLs point at the official site's share page:
@@ -27,9 +29,10 @@ const String kZentroDownloadUrl = String.fromEnvironment(
 
 /// Canonical share link for [videoId]. Stable by construction: it embeds
 /// only the video id, never an expiring stream URL.
-String zentroVideoLink(String videoId) => '$kZentroShareBase/share/$videoId';
+/// A PeerTube video has a page of its own, open to everybody.
+String zentroVideoLink(String videoId) => peerTubePage(videoId) ?? '$kZentroShareBase/share/$videoId';
 
-final RegExp _id = RegExp(r'^@?[A-Za-z0-9_-]{1,64}$');
+final RegExp _id = RegExp(r'^@?[A-Za-z0-9_-]{1,128}$');
 
 /// Whether [id] can be the id of a video, channel or playlist. Ids from links
 /// become parts of addresses and folder names, so nothing else may get in.

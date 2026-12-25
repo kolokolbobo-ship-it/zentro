@@ -29,11 +29,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/windows-home.png" width="74%" alt="Главная страница Zentro 1.4.0 на Windows">
-  <img src="docs/screenshots/android-home.png" width="21%" alt="Главная страница Zentro 1.4.0 на Android">
+  <img src="docs/screenshots/windows-home.png" width="74%" alt="Главная страница Zentro на Windows">
+  <img src="docs/screenshots/android-home.png" width="21%" alt="Главная страница Zentro на Android">
 </p>
 <p align="center">
-  <img src="docs/screenshots/windows-watch.png" width="96%" alt="Просмотр видео в Zentro 1.4.0 на Windows">
+  <img src="docs/screenshots/windows-watch.png" width="96%" alt="Просмотр видео в Zentro на Windows">
 </p>
 <p align="center"><sub>На снимках открытые фильмы <a href="https://studio.blender.org/films/">Blender Studio</a>, <a href="https://creativecommons.org/licenses/by/4.0/deed.ru">CC BY 4.0</a>.</sub></p>
 
@@ -41,14 +41,14 @@
 
 # Zentro
 
-A quiet, local-first YouTube client for **Windows 10/11 x64** and **Android 10+**.
+A quiet, local-first client for YouTube and PeerTube on **Windows 10/11 x64** and **Android 10+**.
 
 Zentro uses a custom **MediaKit/libmpv** player for playback. Metadata and
-search come from a keyless chain — a local YouTube.js (InnerTube) sidecar
-first, then public Piped/Invidious instances, then direct InnerTube browse —
-so there is **no API key and no quota**. Playback streams are resolved by a
-modular source layer (Invidious → Piped → direct extraction) with ordered
-fallback. There is no telemetry. Everything you save lives in a local SQLite
+search come from Zentro's own source engine, written in Rust: it asks YouTube
+the way YouTube's apps do, searches PeerTube, and can use public Invidious
+servers. There is **no API key and no quota**. When one source of a video
+fails, the next one takes over (engine → Invidious → direct extraction in Dart
+→ Piped, which is off unless you turn it on). There is no telemetry. Everything you save lives in a local SQLite
 database on your device. There is no account: a nickname and a picture, if you
 want them, stay on the device too.
 
@@ -101,43 +101,6 @@ No Google Cloud project or API key is needed.
 - **Windows:** run `zentro.exe` from the release folder.
 - **Android:** install `app-release.apk`. Android 10 (API 29) or newer.
 
-Optional but recommended on Windows: run the YouTube.js sidecar (below) so
-search/details/channels/playlists use InnerTube directly. Without it, the
-app falls back to Piped/Invidious/innertube-browse automatically.
-
-## YouTube.js sidecar (optional, recommended)
-
-The sidecar is a small Node server wrapping **youtubei.js** (YouTube.js,
-MIT) from `third_party/YouTube.js`. It exposes search, video details,
-channels, playlists and a trending approximation over local HTTP.
-
-```powershell
-# one-time: build YouTube.js ESM dist (needs Node 18+)
-cd third_party\YouTube.js
-npm.cmd install --ignore-scripts
-npm.cmd run build:esm
-cd ..\..\
-
-# run the sidecar (listens on 127.0.0.1:8911, PORT/HOST env overridable)
-node tool\innertube_server\server.mjs
-```
-
-Endpoints: `GET /health`, `/trending`, `/search?q=&type=video|channel|playlist`,
-`/video/:id`, `/channel/:id`, `/channel/:id/videos|playlists`,
-`/playlist/:id`, `/playlist/:id/videos`.
-
-The app talks to `ZENTRO_INNERTUBE_URL` (default `http://127.0.0.1:8911`):
-
-- Windows: default works as-is (sidecar on the same machine).
-- Android emulator: build/run with
-  `--dart-define=ZENTRO_INNERTUBE_URL=http://10.0.2.2:8911`.
-- Real Android device: run the sidecar on a PC on the same network with
-  `HOST=0.0.0.0` for that run only, and use
-  its LAN address, e.g. `--dart-define=ZENTRO_INNERTUBE_URL=http://192.168.1.50:8911`.
-
-The sidecar is a dev/local tool: anyone who can reach the port can use it.
-Do not expose it to the internet.
-
 ## Building from source
 
 ### Prerequisites
@@ -146,13 +109,15 @@ Do not expose it to the internet.
 - Windows: Visual Studio 2022/2026 with the Desktop development with C++
   workload, Windows 10/11 SDK, CMake, NuGet
 - Android: JDK 21, Android SDK 35+, build-tools
-- Node 18+ (only for building/running the optional sidecar)
+- Rust through [rustup](https://rustup.rs), for the source engine. Flutter
+  builds it by itself; add what you build for once:
+  `rustup toolchain install stable-x86_64-pc-windows-msvc` on Windows, and for Android
+  `rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android`
 
 No API key is required anymore. Optional defines:
 
 | Define | Default | Purpose |
 | --- | --- | --- |
-| `ZENTRO_INNERTUBE_URL` | `http://127.0.0.1:8911` | YouTube.js sidecar base URL |
 | `ZENTRO_SHARE_BASE` | `https://kolokolbobo-ship-it.github.io/zentro` | Site base for share links (`/share/<id>`) |
 | `ZENTRO_DATA_DIR` | empty | Test builds only: keeps the database and downloads in this folder |
 | `ZENTRO_DOWNLOAD_URL` | `https://kolokolbobo-ship-it.github.io/zentro/` | Install page shown via QR in Settings |
@@ -193,7 +158,7 @@ lib/
   core/         failures, formatters, strings in 13 languages, cancellation
   data/
     youtube/    models, YouTubeDataSource interface,
-                youtubejs_data_source (sidecar + fallback composite),
+                engine_data_source (Rust), fallback_data_source,
                 piped_invidious_data_source (Piped/Invidious/innertube browse)
     local/      SQLite schema (v6), DAOs (videos, channels, library, cache,
                 settings, downloads, likes, interests)
@@ -204,28 +169,31 @@ lib/
     profile/    nickname and picture; brings libraries of former accounts together
     library_import/  writes a YouTube library into Zentro, works out interests
     youtube_account/  the YouTube sign-in window and what it reads
+  engine/       the bridge to the Rust engine
   playback/     player controller (MediaKit), source manager, sources,
                 audio_service MediaSession bridge, mini-player
   features/     profile (welcome, editor), home, search, video, channel, library, settings, interests,
                 transfer (YouTube)
   design/       tokens, themes, components, logo
+rust/
+  zentro_newpipe_extractor/  YouTube: a Rust port of parts of NewPipe Extractor
+  zentro_engine/    Invidious, PeerTube, beginnings of files, C interface
 third_party/
-  YouTube.js/       youtubei.js sources (MIT), sidecar dependency
   audio_service/    vendored audio_service with Flutter 3.50 patches
 tool/
-  innertube_server/ Node sidecar (server.mjs)
   build.ps1         build helper (no key needed)
 ```
 
-- **Metadata/search** sit behind `YouTubeDataSource`. The composite order is:
-  sidecar (YouTube.js) → Piped/Invidious/innertube-browse, except real
-  trending which prefers Piped/Invidious (anonymous InnerTube home feed is
-  empty). Empty/error results fall through to the next source.
+- **Metadata/search** sit behind `YouTubeDataSource`. The order is:
+  Rust engine → InnerTube pages, Piped and Invidious from Dart. Empty or
+  failed answers fall through to the next one.
 - **Playback** is a custom Flutter player on top of `media_kit`/libmpv.
   Sources resolve a normalized result (qualities, audio, subtitles, live
-  flag); default order Invidious → Piped → direct extraction
-  (`youtube_explode_dart`), each with short timeouts and cooldown
+  flag); default order Rust engine → Invidious → direct extraction
+  (`youtube_explode_dart`) → Piped (off by default), each with short timeouts and cooldown
   deprioritisation (never a permanent ban).
+- **The source engine** is described in
+  [`docs/next/SOURCE_ENGINE.md`](docs/next/SOURCE_ENGINE.md).
 - **Recommendations** are computed locally from history, likes, subscriptions,
   searches and imported interests with decay,
   watched/dismissed/blocked exclusions, exploration mixing and per-channel
@@ -244,17 +212,22 @@ tool/
 - Local SQLite stores library, history, subscriptions, downloads, search
   history, settings and cached metadata.
 - Android auto-backup is disabled so app data is not uploaded to Google Drive.
-- Network traffic: the optional local sidecar (`127.0.0.1:8911` by default),
-  `youtube.com` (InnerTube browse fallback + thumbnails), `ytimg.com` /
-  `ggpht.com` thumbnails, and — when playback/metadata fallbacks are used —
-  public Piped/Invidious instances that receive the video id. Stream media
-  is fetched from YouTube's CDN. Google Fonts is not used (fonts bundled).
+- Network traffic: `youtube.com` (search, details, streams), `ytimg.com` /
+  `ggpht.com` thumbnails, `googlevideo.com` media; `sepiasearch.org` and the
+  PeerTube server of a video when you use PeerTube; public Invidious servers
+  (and Piped, if you turn it on), which receive the id of the video. Google Fonts is not used (fonts bundled).
 
 ## Testing
 
 ```powershell
 flutter analyze
 flutter test
+
+# the source engine; the second line asks the real servers
+cd rust
+cargo test
+cargo test -- --ignored
+cd ..
 
 # the real app: window, network, player. Always pass an empty folder
 flutter test integration_test -d windows --dart-define=ZENTRO_DATA_DIR=C:\temp\zentro-check
@@ -264,13 +237,9 @@ Manual smoke matrix is documented in [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Known limitations
 
-- Stream extraction is unofficial and may break (e.g. direct extraction
-  currently hits YouTube's JS challenge; Piped/Invidious instances come and
-  go). Zentro tries every source in order before giving up.
-- The YouTube.js sidecar needs Node at runtime. On Android it must be
-  reachable over the network (emulator `10.0.2.2` or a LAN address); without
-  it the Piped/Invidious/innertube fallback chain is used, whose
-  channel/playlist endpoints depend on innertube-browse parsing.
+- Stream extraction is unofficial and may break when YouTube changes something;
+  public Invidious and Piped servers come and go. Zentro tries every source in
+  order before giving up.
 - The official site is hosted on GitHub Pages from the `gh-pages` branch
   (`website/`). HTTPS App Links additionally need `assetlinks.json`
   verification with the release signing fingerprint (`zentro://` links
@@ -290,10 +259,10 @@ for this project. Font: Wix Madefor (SIL Open Font License).
 
 Zentro is distributed under the **GNU General Public License v3.0**; the full
 text is in [`LICENSE`](LICENSE). This is required because the playback
-subsystem was ported from **GasTube** (GPL-3.0). [`NOTICE.md`](NOTICE.md)
+subsystem was ported from **GasTube** (GPL-3.0), and the YouTube part of the
+source engine from **NewPipe Extractor** (GPL-3.0-or-later). [`NOTICE.md`](NOTICE.md)
 records that provenance and the licenses of added dependencies. Vendored
-components keep their own licenses: **youtubei.js** (`third_party/YouTube.js`,
-MIT — see its `LICENSE`) and **audio_service** (`third_party/audio_service`,
+components keep their own licenses: **audio_service** (`third_party/audio_service`,
 MIT, with local Flutter 3.50 patches described inline). If you
 distribute a modified build you must follow GPL-3.0, including providing the
 corresponding source.

@@ -1,0 +1,32 @@
+[package]
+name = "zentro_newpipe_extractor"
+version = "0.1.0"
+description = "Native Rust port of the parts of NewPipe Extractor that Zentro needs"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Lets the tests talk to a server on this computer. Never on in the app.
+test-util = []
+
+[dependencies]
+bytes = "1"
+flate2 = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12"] }
+hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "rt", "time"] }
+tower-service = "0.3"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread"] }
+zentro_newpipe_extractor = { path = ".", features = ["test-util"] }
+
+[lints]
+workspace = true

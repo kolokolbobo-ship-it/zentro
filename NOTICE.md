@@ -35,6 +35,20 @@ Because GasTube is GPL-3.0 and Zentro is now distributed under GPL-3.0, the
 derivative work is license-compatible. The GasTube copyright notices and
 license remain in effect for the ported portions.
 
+## NewPipe Extractor (GPL-3.0-or-later)
+
+`rust/zentro_newpipe_extractor` is a derivative work of **NewPipe Extractor**,
+© Christian Schabesberger and the NewPipe contributors, rewritten in Rust from
+commit `def45736808393c2fd9bef01377c9fd6749ead47`. Which classes were ported,
+what is new and what was left out:
+[`NEWPIPE.md`](rust/zentro_newpipe_extractor/NEWPIPE.md). It is not an official
+NewPipe project.
+
+The Rust packages inside the engine are under MIT, Apache-2.0, ISC,
+BSD-3-Clause and Unicode-3.0. Their texts are in
+[`licenses/rust-crates.txt`](licenses/rust-crates.txt) and on the license page
+of the app.
+
 ## Packages added for the playback subsystem
 
 | Package | Version | License |

@@ -22,6 +22,11 @@ class SettingsRepository {
   static const String audioLanguageKey = 'player.audio_language';
   static const String recommendationResetKey = 'recommendations.reset_at';
 
+  static const String bestQualityKey = 'player.best_quality_at_start';
+  static const String preloadKey = 'player.preload';
+  static const String pipedKey = 'sources.piped';
+  static const String invidiousKey = 'sources.invidious_servers';
+
   Future<AppSettings> load() async {
     final Map<String, String> values = await _dao.all();
     return AppSettings(
@@ -36,6 +41,10 @@ class SettingsRepository {
       zettiSound: values[zettiSoundKey] != 'false',
       audioLanguage: _code(values[audioLanguageKey], 'original'),
       recommendationResetAtMs: int.tryParse(values[recommendationResetKey] ?? '') ?? 0,
+      bestQualityAtStart: values[bestQualityKey] == 'true',
+      preload: values[preloadKey] != 'false',
+      usePiped: values[pipedKey] == 'true',
+      invidiousServers: (values[invidiousKey] ?? '').split('\n').where((String s) => s.isNotEmpty).toList(growable: false),
     );
   }
 
@@ -51,6 +60,10 @@ class SettingsRepository {
     await _dao.set(zettiSoundKey, '${settings.zettiSound}');
     await _dao.set(audioLanguageKey, settings.audioLanguage);
     await _dao.set(recommendationResetKey, '${settings.recommendationResetAtMs}');
+    await _dao.set(bestQualityKey, '${settings.bestQualityAtStart}');
+    await _dao.set(preloadKey, '${settings.preload}');
+    await _dao.set(pipedKey, '${settings.usePiped}');
+    await _dao.set(invidiousKey, settings.invidiousServers.join('\n'));
   }
 
   ThemePreference _theme(String? value) {

@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints;
 import 'package:material_ui/material_ui.dart';
@@ -138,6 +140,21 @@ class _ZShimmerState extends State<ZShimmer> with SingleTickerProviderStateMixin
   }
 }
 
+/// Hears that somebody is about to open a video: the mouse rests on it, or a
+/// finger is down on it.
+class ZVideoIntent extends InheritedWidget {
+  const ZVideoIntent({super.key, required this.onIntent, required this.onEnd, required super.child});
+
+  /// [started] videos go on from where they were left.
+  final void Function(Video video, {required bool touch, required bool started}) onIntent;
+  final VoidCallback onEnd;
+
+  static ZVideoIntent? of(BuildContext context) => context.getInheritedWidgetOfExactType<ZVideoIntent>();
+
+  @override
+  bool updateShouldNotify(ZVideoIntent old) => false;
+}
+
 class ZVideoCard extends StatefulWidget {
   const ZVideoCard({
     super.key,
@@ -163,6 +180,9 @@ class ZVideoCard extends StatefulWidget {
 class _ZVideoCardState extends State<ZVideoCard> {
   bool _hovering = false;
 
+  void _intend({required bool touch}) =>
+      ZVideoIntent.of(context)?.onIntent(widget.video, touch: touch, started: (widget.progress ?? 0) > 0);
+
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
@@ -174,11 +194,21 @@ class _ZVideoCardState extends State<ZVideoCard> {
     ].join(', ');
 
     return MouseRegion(
-      onEnter: (_) => setState(() => _hovering = true),
-      onExit: (_) => setState(() => _hovering = false),
+      onEnter: (_) {
+        setState(() => _hovering = true);
+        _intend(touch: false);
+      },
+      onExit: (_) {
+        setState(() => _hovering = false);
+        ZVideoIntent.of(context)?.onEnd();
+      },
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: widget.onTap,
+        onTapDown: (TapDownDetails details) {
+          if (details.kind == PointerDeviceKind.touch) _intend(touch: true);
+        },
+        onTapCancel: () => ZVideoIntent.of(context)?.onEnd(),
         behavior: HitTestBehavior.opaque,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

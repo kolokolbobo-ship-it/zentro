@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 const String appName = 'Zentro';
-const String appVersion = '1.4.0';
+const String appVersion = '1.5.0';
 
 bool get isDesktop =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);

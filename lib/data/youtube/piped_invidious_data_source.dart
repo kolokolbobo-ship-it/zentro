@@ -23,7 +23,7 @@ import '../youtube/models.dart';
 /// in order with short timeouts and fails with a typed [AppFailure] only
 /// when all of them fail. Nothing here counts quota: there is none.
 class PipedInvidiousDataSource implements YouTubeDataSource {
-  PipedInvidiousDataSource() {
+  PipedInvidiousDataSource({required this._usePiped, required this._invidiousServers}) {
     _piped = Dio(
       BaseOptions(
         baseUrl: _pipedBase,
@@ -56,10 +56,24 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
   }
 
   static const String _pipedBase = 'https://api.piped.private.coffee';
-  static const List<String> _invidiousBases = <String>[
+  static const List<String> _defaultBases = <String>[
     'https://yt.chocolatemoo53.com',
     'https://inv.nadeko.net',
   ];
+
+  final bool Function() _usePiped;
+  final List<String> Function() _invidiousServers;
+
+  List<String> get _invidiousBases {
+    final List<String> chosen = _invidiousServers();
+    return chosen.isEmpty ? _defaultBases : chosen;
+  }
+
+  /// Piped takes part only where it was switched on.
+  Future<Response<dynamic>> _askPiped(String path, {Map<String, dynamic>? queryParameters, CancelToken? cancelToken}) {
+    if (!_usePiped()) throw const AppFailure(FailureKind.apiError, 'Piped is switched off.');
+    return _piped.get<dynamic>(path, queryParameters: queryParameters, cancelToken: cancelToken);
+  }
 
   /// Topics offered as home categories. `all` and `gaming` map to real
   /// trending types; the rest are search-driven topic feeds. Ids are also
@@ -122,7 +136,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
   Future<Page<Video>> _trending(String regionCode, String? pageToken, {RequestCanceller? canceller}) async {
     // Piped first (GasTube's default instance), Invidious as fallback.
     try {
-      final Response<dynamic> response = await _piped.get<dynamic>(
+      final Response<dynamic> response = await _askPiped(
         '/trending',
         queryParameters: <String, dynamic>{'region': regionCode.toUpperCase()},
         cancelToken: _cancelToken(canceller),
@@ -208,7 +222,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     RequestCanceller? canceller,
   }) async {
     try {
-      final Response<dynamic> response = await _piped.get<dynamic>(
+      final Response<dynamic> response = await _askPiped(
         '/search',
         queryParameters: <String, dynamic>{
           'q': query.text,
@@ -264,7 +278,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     RequestCanceller? canceller,
   }) async {
     try {
-      final Response<dynamic> response = await _piped.get<dynamic>(
+      final Response<dynamic> response = await _askPiped(
         '/search',
         queryParameters: <String, dynamic>{
           'q': query.text,
@@ -313,7 +327,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
 
   Future<Page<Video>> _pipedSearch(String query, String filter, String? pageToken, {RequestCanceller? canceller}) async {
     try {
-      final Response<dynamic> response = await _piped.get<dynamic>(
+      final Response<dynamic> response = await _askPiped(
         '/search',
         queryParameters: <String, dynamic>{
           'q': query,
@@ -384,7 +398,7 @@ class PipedInvidiousDataSource implements YouTubeDataSource {
     }
     // Piped streams payload as fallback (metadata fields only).
     try {
-      final Response<dynamic> response = await _piped.get<dynamic>(
+      final Response<dynamic> response = await _askPiped(
         '/streams/$id',
         cancelToken: _cancelToken(canceller),
       );

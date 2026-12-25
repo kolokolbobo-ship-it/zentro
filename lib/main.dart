@@ -21,9 +21,11 @@ import 'design/logo.dart';
 import 'design/theme.dart';
 import 'design/tokens.dart';
 import 'design/zetti3d/zetti_scene.dart';
+import 'engine/zentro_engine.dart';
 import 'playback/audio_handler.dart';
 import 'playback/player_controller.dart';
 import 'playback/source_manager.dart';
+import 'core/guarded_http.dart';
 import 'core/native_licenses.dart';
 
 Future<void> main() => runZentro();
@@ -31,6 +33,7 @@ Future<void> main() => runZentro();
 /// [overrides] lets the checks in integration_test/ answer file dialogs.
 Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
   WidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = GuardedHttp();
   // Initialises the libmpv/libmpv-android engine used by the player.
   MediaKit.ensureInitialized();
   registerNativeLicenses();
@@ -93,15 +96,20 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
 
   final ProfileState profile = await ProfileController.load(database.db);
 
+  unawaited(configureEngine(settings));
+  // A visitor's mark from YouTube, so that the first video need not wait for it.
+  unawaited(ZentroEngine.ask(const <String, Object?>{'do': 'warm'}).then((_) {}, onError: (Object _) {}));
+  final SourceManager sources = SourceManager()..disabled = disabledSources(settings);
+
   PlaybackController? sharedController;
   if (isAndroid) {
     // One controller instance backs both the UI player and the MediaSession
     // handler, so lock-screen/media controls drive the same playback.
     sharedController = PlaybackController(
-      sourceManager: SourceManager(),
+      sourceManager: sources,
       autoplay: settings.autoplay,
       audioLanguage: settings.spokenLanguage,
-    );
+    )..maxLines = settings.maxStartLines;
     try {
       await AudioService.init<PlaybackAudioHandler>(
         builder: () => PlaybackAudioHandler(
@@ -127,6 +135,7 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
       overrides: <Override>[
         databaseProvider.overrideWithValue(database),
         initialSettingsProvider.overrideWithValue(settings),
+        sourceManagerProvider.overrideWithValue(sources),
         initialProfileProvider.overrideWithValue(profile),
         if (sharedController != null)
           playbackControllerProvider.overrideWithValue(sharedController),

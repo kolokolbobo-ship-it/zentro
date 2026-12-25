@@ -13,12 +13,13 @@ import 'package:zentro/app/app.dart';
 import 'package:zentro/app/profile_controller.dart';
 import 'package:zentro/app/providers.dart';
 import 'package:zentro/app/router.dart';
+import 'package:zentro/engine/zentro_engine.dart';
 import 'package:zentro/features/home/home_screen.dart';
 import 'package:zentro/main.dart';
 import 'package:zentro/playback/playback_models.dart';
 import 'package:zentro/playback/player_controller.dart';
 import 'package:zentro/playback/source_manager.dart';
-import 'package:zentro/playback/sources/invidious_source.dart';
+import 'package:zentro/playback/sources/engine_source.dart';
 import 'package:zentro/playback/sources/video_source.dart';
 
 /// Hears a video that its author really dubbed, in the real app: the welcome,
@@ -79,7 +80,12 @@ void main() {
       while (!ok && w.elapsed.inSeconds < 15) {
         await wait(200);
         final String file = await engine.getProperty('current-tracks/audio/external-filename');
-        heard = RegExp('lang(?:%3D|=)([A-Za-z-]+)').firstMatch(file)?.group(1) ?? (file.isEmpty ? 'inside' : 'unknown');
+        heard = file.isEmpty ? 'inside' : 'unknown';
+        // The engine's address of a file stays the same.
+        for (final PlaybackAudioTrack t in c.snapshot.audioTracks) {
+          final EngineFile? own = t.file;
+          if (own != null && await ZentroEngine.addressOf(own) == file) heard = t.language;
+        }
         // Where the sound is, not only the picture.
         final double sound = double.tryParse(await engine.getProperty('audio-pts')) ?? 0;
         ok = heard.toLowerCase() == language && (sound * 1000 - c.snapshot.position.inMilliseconds).abs() < 1000 && c.snapshot.position - from > const Duration(milliseconds: 1500);
@@ -149,7 +155,7 @@ void main() {
     // Public servers come and go, so this one only reports.
     try {
       final PlaybackSourceResult r = await SourceManager(
-        sources: <VideoSource>[InvidiousSource()],
+        sources: <VideoSource>[const EngineSource.invidious()],
       ).resolve(_dubbed);
       // ignore: avoid_print
       print('CHECK invidious: ${r.audioTracks.length} tracks, ru=${r.audioTrackFor('ru')?.language}');

@@ -28,6 +28,7 @@ class SearchState {
     this.sort = SearchSort.relevance,
     this.date = SearchDateFilter.any,
     this.duration = SearchDurationFilter.any,
+    this.site = VideoSite.youtube,
     this.hasSearched = false,
     this.loading = false,
     this.loadingMore = false,
@@ -43,6 +44,7 @@ class SearchState {
   final SearchSort sort;
   final SearchDateFilter date;
   final SearchDurationFilter duration;
+  final VideoSite site;
   final bool hasSearched;
   final bool loading;
   final bool loadingMore;
@@ -60,6 +62,7 @@ class SearchState {
     SearchSort? sort,
     SearchDateFilter? date,
     SearchDurationFilter? duration,
+    VideoSite? site,
     bool? hasSearched,
     bool? loading,
     bool? loadingMore,
@@ -77,6 +80,7 @@ class SearchState {
       sort: sort ?? this.sort,
       date: date ?? this.date,
       duration: duration ?? this.duration,
+      site: site ?? this.site,
       hasSearched: hasSearched ?? this.hasSearched,
       loading: loading ?? this.loading,
       loadingMore: loadingMore ?? this.loadingMore,
@@ -151,6 +155,7 @@ class SearchController extends StateNotifier<SearchState> {
       sort: state.sort,
       date: state.date,
       duration: state.duration,
+      site: state.site,
     );
     if (append) {
       state = state.copyWith(loadingMore: true, clearError: true);
@@ -245,6 +250,12 @@ class SearchController extends StateNotifier<SearchState> {
       clearNextPageToken: true,
       clearError: true,
     );
+    if (state.hasSearched) submit(state.text);
+  }
+
+  void setSite(VideoSite site) {
+    if (site == state.site) return;
+    state = state.copyWith(site: site);
     if (state.hasSearched) submit(state.text);
   }
 
@@ -460,6 +471,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
               const SizedBox(width: ZSpace.md),
               _FilterButton(
+                label: _siteLabel(state.site),
+                icon: Icons.hub_outlined,
+                onTap: () async {
+                  final VideoSite? value = await _pick<VideoSite>(
+                    context,
+                    title: context.strings.searchSite,
+                    values: VideoSite.values,
+                    selected: state.site,
+                    label: _siteLabel,
+                  );
+                  if (value != null) ref.read(searchControllerProvider.notifier).setSite(value);
+                },
+              ),
+              _FilterButton(
                 label: _sortLabel(state.sort),
                 icon: Icons.sort_rounded,
                 onTap: () async {
@@ -521,6 +546,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       else ..._kindResults(context, ref, state, c),
     ];
   }
+
+  String _siteLabel(VideoSite site) => switch (site) {
+    VideoSite.youtube => 'YouTube',
+    VideoSite.peertube => 'PeerTube',
+  };
 
   List<Widget> _kindResults(BuildContext context, WidgetRef ref, SearchState state, ZScheme c) {
     switch (state.kind) {

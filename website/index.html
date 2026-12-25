@@ -12,11 +12,11 @@
 <meta property="og:image" content="https://kolokolbobo-ship-it.github.io/zentro/assets/screens/home-en.webp">
 <link rel="icon" type="image/png" href="assets/appicon-256.png">
 <link rel="preload" href="assets/fonts/WixMadeforDisplay.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=5">
+<link rel="stylesheet" href="styles.css?v=6">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
 <link rel="alternate" hreflang="en" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=en">
 <link rel="alternate" hreflang="ru" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=ru">
-<script src="i18n.js?v=5"></script>
+<script src="i18n.js?v=6"></script>
 <script src="config.js"></script>
 </head>
 <body>
@@ -28,7 +28,7 @@
   </a>
   <nav class="site-nav" aria-label="Навигация">
     <a href="#features">Возможности</a>
-    <a href="#engine">Скоро</a>
+    <a href="#engine">Движок</a>
     <a href="#download">Скачать</a>
     <a id="nav-github" href="#" target="_blank" rel="noopener">GitHub</a>
   </nav>
@@ -70,7 +70,7 @@
       <div class="devices"><div class="rig" id="rig">
         <div class="window solid">
           <div class="window-bar" aria-hidden="true"><img src="assets/logo-symbol.png" alt="" width="14" height="14"><span>Zentro</span><i></i><i></i><i></i></div>
-          <img class="window-shot" id="window-shot" alt="Главная страница Zentro 1.4.0 на Windows" width="1424" height="881" decoding="async">
+          <img class="window-shot" id="window-shot" alt="Главная страница Zentro на Windows" width="1424" height="881" decoding="async">
           <script>document.getElementById('window-shot').src = 'assets/screens/home-' + window.zentroLang + '.webp';</script>
         </div>
 
@@ -251,25 +251,54 @@
 
   <section class="engine" id="engine" aria-labelledby="engine-title">
     <div class="engine-copy">
-      <h2 id="engine-title">Скоро у&nbsp;Zentro появится своя дорога</h2>
-      <p>Мы готовим собственный движок источников. Один источник замолчал, другой подхватил, а видео идёт дальше. Остальное пока не расскажем.</p>
+      <h2 id="engine-title">У&nbsp;Zentro появилась своя дорога</h2>
+      <p>Собственный движок источников работает с версии 1.5.0. Zentro сам находит потоки YouTube, а если один источник замолчал, видео продолжает следующий.</p>
     </div>
     <div class="engine-stage" data-zetti-area>
-      <div class="scene" id="engine-scene"><img class="scene-picture" src="assets/screens/engine.webp" alt="Пять источников сходятся в знаке Zentro, и из него выходит одно видео" width="1600" height="760" loading="lazy" decoding="async"></div>
+      <div class="scene" id="engine-scene"><img class="scene-picture" src="assets/screens/engine.webp" alt="Четыре источника сходятся в знаке Zentro, и из него выходит одно видео" width="1600" height="760" loading="lazy" decoding="async"></div>
       <div class="perch perch-engine" data-perch="engine"></div>
     </div>
     <div class="engine-controls" id="engine-controls" hidden>
       <button type="button" class="btn btn-light" id="engine-cut">Оборвать поток</button>
-      <p id="engine-status" role="status">Видео идёт из источника 3.</p>
+      <div class="sources" id="sources" role="group" aria-label="Источники видео"></div>
+      <p id="engine-status" role="status"></p>
     </div>
-    <p class="engine-note">Это объёмный набросок замысла. В версии 1.4.0 движка ещё нет.</p>
+    <p class="engine-note">Модель показывает порядок, в котором приложение пробует источники. Включайте и выключайте их здесь или прямо в сцене. Piped в приложении выключен, пока вы сами его не включите.</p>
+
+    <div class="race">
+      <div class="race-copy">
+        <h3>Начало видео готово до нажатия</h3>
+        <p>Пока курсор стоит на карточке, движок загружает первые две секунды. Плеер получает их уже готовыми.</p>
+        <p class="try">Попробуйте: задержите курсор на кнопке и нажмите.</p>
+        <button type="button" class="btn btn-primary" id="race-run">Смотреть</button>
+        <p class="race-status" id="race-status" role="status"></p>
+      </div>
+      <div class="race-stage">
+        <div class="scene" id="race-scene" aria-hidden="true"></div>
+        <dl class="race-times">
+          <div><dt>Прежний путь</dt><dd id="race-old">1431 мс</dd></div>
+          <div><dt id="race-new-name">Движок Zentro</dt><dd id="race-new">532 мс</dd></div>
+        </dl>
+      </div>
+      <p class="engine-note">Сцена идёт в реальном времени. Числа измерены в приложении: время до первого кадра, медиана десяти видео в 1080p на одном компьютере с Windows. С подготовленным началом выходит 365 мс. У вас будет иначе: многое решает сеть.</p>
+    </div>
   </section>
 
   <section class="facts" aria-labelledby="facts-title">
-    <h2 id="facts-title">Всё остаётся у&nbsp;вас</h2>
+    <div class="facts-side">
+      <h2 id="facts-title">Всё остаётся у&nbsp;вас</h2>
+      <div class="shelf" id="shelf-box" hidden>
+        <div class="scene" id="shelf-scene" aria-hidden="true"></div>
+        <div class="shelf-bar">
+          <button type="button" class="round" id="shelf-back" aria-label="Предыдущее видео"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 5.6 8.2 12l6.4 6.4 1.4-1.4-5-5 5-5z"/></svg></button>
+          <p id="shelf-title" aria-live="polite"></p>
+          <button type="button" class="round" id="shelf-next" aria-label="Следующее видео"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.4 5.6 6.4 6.4-6.4 6.4L8 17l5-5-5-5z"/></svg></button>
+        </div>
+      </div>
+    </div>
     <dl>
       <div><dt>Аккаунт</dt><dd>Не нужен. Ник и аватар можно выбрать для себя, они остаются на устройстве.</dd></div>
-      <div><dt>API-ключ и квота</dt><dd>Не нужны. Поиск идёт через открытые источники Piped, Invidious и InnerTube.</dd></div>
+      <div><dt>API-ключ и квота</dt><dd>Не нужны. Zentro ищет сам, как приложения YouTube, и умеет спрашивать PeerTube и открытые серверы Invidious.</dd></div>
       <div><dt>YouTube</dt><dd>По желанию: войдите в отдельном окне, и Zentro перенесёт рекомендации, подписки и плейлисты. Способ неофициальный и может перестать работать.</dd></div>
       <div><dt>Телеметрия</dt><dd>Её нет, как и аналитики.</dd></div>
       <div><dt>Библиотека</dt><dd>База SQLite на вашем устройстве.</dd></div>
@@ -324,7 +353,7 @@
 </footer>
 
 <script>applyLanguage();</script>
-<script src="app.js?v=5" defer></script>
-<script src="zetti-site.js?v=5" type="module"></script>
+<script src="app.js?v=6" defer></script>
+<script src="zetti-site.js?v=6" type="module"></script>
 </body>
 </html>

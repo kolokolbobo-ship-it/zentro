@@ -9,9 +9,12 @@ import '../data/repositories/settings_repository.dart';
 import '../data/repositories/video_details_loader.dart';
 import '../data/settings/app_settings.dart';
 import '../data/youtube/data_source.dart';
+import '../data/youtube/engine_data_source.dart';
+import '../data/youtube/fallback_data_source.dart';
 import '../data/youtube/piped_invidious_data_source.dart';
-import '../data/youtube/youtubejs_data_source.dart';
+import '../engine/zentro_engine.dart';
 import '../playback/player_controller.dart';
+import '../playback/preloader.dart';
 import '../playback/source_manager.dart';
 
 // -----------------------------------------------------------------------------
@@ -33,19 +36,15 @@ final Provider<AppSettings> initialSettingsProvider = Provider<AppSettings>(
   (Ref ref) => const AppSettings(),
 );
 
-/// Metadata/search: YouTube.js (InnerTube) sidecar first, Piped/Invidious/
-/// innertube-browse fallback. No API key, no quota.
-/// Override the sidecar URL with
-/// --dart-define=ZENTRO_INNERTUBE_URL=http://10.0.2.2:8911 on the emulator.
+/// Search and descriptions: Zentro's own engine first, then public servers. No
+/// API key, no quota.
 final Provider<YouTubeDataSource> dataSourceProvider = Provider<YouTubeDataSource>(
   (Ref ref) => FallbackYouTubeDataSource(
-    primary: YouTubeJsDataSource(
-      baseUrl: const String.fromEnvironment(
-        'ZENTRO_INNERTUBE_URL',
-        defaultValue: 'http://127.0.0.1:8911',
-      ),
+    primary: const EngineDataSource(),
+    secondary: PipedInvidiousDataSource(
+      usePiped: () => ref.read(settingsControllerProvider).usePiped,
+      invidiousServers: () => ref.read(settingsControllerProvider).invidiousServers,
     ),
-    secondary: PipedInvidiousDataSource(),
   ),
 );
 
@@ -100,8 +99,34 @@ final Provider<BackupService> backupServiceProvider = Provider<BackupService>(
 
 /// Resolves playable streams from the registered video sources.
 final Provider<SourceManager> sourceManagerProvider = Provider<SourceManager>(
-  (Ref ref) => SourceManager(),
+  (Ref ref) => SourceManager()..disabled = disabledSources(ref.read(initialSettingsProvider)),
 );
+
+Set<String> disabledSources(AppSettings settings) => settings.usePiped ? const <String>{} : const <String>{'piped'};
+
+/// Tells the engine what the settings say about its sources.
+Future<void> configureEngine(AppSettings settings) async {
+  try {
+    await ZentroEngine.ask(<String, Object?>{
+      'do': 'configure',
+      'region': settings.regionCode,
+      'invidious': settings.invidiousServers,
+    });
+  } on EngineFailure {
+    // The other sources go on without it.
+  }
+}
+
+final Provider<Preloader> preloaderProvider = Provider<Preloader>((Ref ref) {
+  final Preloader preloader = Preloader(
+    ref.watch(sourceManagerProvider),
+    enabled: () => ref.read(settingsControllerProvider).preload,
+    maxLines: () => ref.read(settingsControllerProvider).maxStartLines,
+    language: () => ref.read(settingsControllerProvider).spokenLanguage,
+  );
+  ref.onDispose(preloader.stop);
+  return preloader;
+});
 
 /// The single app-wide playback controller. It lives for the whole session
 /// so playback survives navigation: closing the watch page shrinks it into
@@ -113,7 +138,7 @@ final Provider<PlaybackController> playbackControllerProvider = Provider<Playbac
       sourceManager: ref.watch(sourceManagerProvider),
       autoplay: ref.read(initialSettingsProvider).autoplay,
       audioLanguage: ref.read(initialSettingsProvider).spokenLanguage,
-    );
+    )..maxLines = ref.read(initialSettingsProvider).maxStartLines;
     ref.onDispose(controller.dispose);
     return controller;
   },
@@ -172,6 +197,10 @@ class SettingsController extends StateNotifier<AppSettings> {
       update(state.copyWith(backgroundPlayback: value));
   Future<bool> setZettiSound(bool value) => update(state.copyWith(zettiSound: value));
   Future<bool> setAudioLanguage(String value) => update(state.copyWith(audioLanguage: value));
+  Future<bool> setBestQualityAtStart(bool value) => update(state.copyWith(bestQualityAtStart: value));
+  Future<bool> setPreload(bool value) => update(state.copyWith(preload: value));
+  Future<bool> setUsePiped(bool value) => update(state.copyWith(usePiped: value));
+  Future<bool> setInvidiousServers(List<String> value) => update(state.copyWith(invidiousServers: value));
   Future<bool> resetRecommendationProfile() =>
       update(state.copyWith(recommendationResetAtMs: DateTime.now().millisecondsSinceEpoch));
 }

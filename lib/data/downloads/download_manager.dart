@@ -398,6 +398,8 @@ class DownloadManager extends ChangeNotifier {
 
   final Map<String, DateTime> _statusPersistAt = <String, DateTime>{};
 
+  static const int _piece = 8 * 1024 * 1024;
+
   /// Downloads one file (resuming when the server honors Range). Returns
   /// bytes stored. Dio errors (including cancellation) propagate to _runJob.
   Future<int> _downloadFile({
@@ -422,22 +424,35 @@ class DownloadManager extends ChangeNotifier {
       existing = 0;
     }
 
-    await _dio.download(
-      url,
-      path,
-      cancelToken: token,
-      fileAccessMode: canResume ? FileAccessMode.append : FileAccessMode.write,
-      options: Options(
-        headers: canResume ? <String, String>{'Range': 'bytes=$existing-'} : null,
-        responseType: ResponseType.bytes,
-      ),
-      onReceiveProgress: (int received, int fetchedTotal) {
-        final int? fullTotal = fetchedTotal > 0
-            ? (canResume ? existing + fetchedTotal : fetchedTotal)
-            : null;
-        unawaited(onProgress(existing + received, fullTotal));
-      },
-    );
+    // In pieces: YouTube sends one of up to 10 MB some fifty times faster than
+    // the whole file at once.
+    int? total;
+    while (total == null || existing < total) {
+      final int start = existing;
+      final Response<dynamic> response = await _dio.download(
+        url,
+        path,
+        cancelToken: token,
+        deleteOnError: false,
+        fileAccessMode: start > 0 ? FileAccessMode.append : FileAccessMode.write,
+        options: Options(
+          headers: <String, String>{'Range': 'bytes=$start-${start + _piece - 1}'},
+          responseType: ResponseType.bytes,
+        ),
+        onReceiveProgress: (int received, int fetched) =>
+            unawaited(onProgress(start + received, total ?? (fetched > 0 && fetched < _piece ? start + fetched : null))),
+      );
+      // The server knows no ranges, and this was the whole file.
+      if (response.statusCode != 206) {
+        if (start == 0) break;
+        await file.delete();
+        throw const FileSystemException('The server started over in the middle of the file');
+      }
+      total = int.tryParse(response.headers.value('content-range')?.split('/').last ?? '');
+      existing = await file.length();
+      if (existing == start) throw const FileSystemException('The server sent nothing');
+      if (total == null && existing - start < _piece) break;
+    }
     return file.length();
   }
 

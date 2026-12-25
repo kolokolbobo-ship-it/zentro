@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
@@ -7,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 import '../core/constants.dart';
 import '../core/l10n/app_strings.dart';
 import '../data/settings/app_settings.dart';
+import '../data/youtube/models.dart' show Video;
+import '../design/components.dart' show ZVideoIntent;
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../playback/audio_handler.dart';
@@ -44,6 +48,29 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
       settingsControllerProvider.select((AppSettings s) => s.backgroundPlayback),
       (bool? _, bool next) => activeAudioHandler?.setEnabled(next),
     );
+    ref.listen<int?>(
+      settingsControllerProvider.select((AppSettings s) => s.maxStartLines),
+      (int? _, int? next) => ref.read(playbackControllerProvider).maxLines = next,
+    );
+    ref.listen<bool>(
+      settingsControllerProvider.select((AppSettings s) => s.usePiped),
+      (bool? _, bool _) => ref.read(sourceManagerProvider).disabled = disabledSources(ref.read(settingsControllerProvider)),
+    );
+    ref.listen<(String, List<String>)>(
+      settingsControllerProvider.select((AppSettings s) => (s.regionCode, s.invidiousServers)),
+      (_, _) => unawaited(configureEngine(ref.read(settingsControllerProvider))),
+    );
+    return ZVideoIntent(
+      onIntent: (Video video, {required bool touch, required bool started}) {
+        if (video.isLive) return;
+        ref.read(preloaderProvider).hint(video.id, started: started, after: touch ? Duration.zero : const Duration(milliseconds: 250));
+      },
+      onEnd: () => ref.read(preloaderProvider).stop(),
+      child: _app(settings),
+    );
+  }
+
+  Widget _app(AppSettings settings) {
     return MaterialApp.router(
       title: appName,
       debugShowCheckedModeBanner: false,

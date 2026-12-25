@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../engine/zentro_engine.dart';
+
 /// High level state of the playback engine. The UI binds to these values and
 /// never talks to libmpv or a concrete video source directly.
 enum PlaybackStatus { idle, loading, buffering, ready, playing, paused, ended, error }
@@ -27,6 +29,7 @@ class PlaybackQuality {
     this.container,
     this.codec,
     this.bitrate,
+    this.file,
   });
 
   final String id;
@@ -39,6 +42,13 @@ class PlaybackQuality {
   final int? bitrate;
   final String url;
   final bool hasAudio;
+
+  /// Set where the bytes come through Zentro's own engine.
+  final EngineFile? file;
+
+  /// The number people call a quality by. A tall picture of 1080 by 1920 is
+  /// Full HD as well.
+  int get lines => (width ?? 0) > 0 && width! < height ? width! : height;
 
   bool get isHighFrameRate => (fps ?? 0) > 30;
 
@@ -72,6 +82,7 @@ class PlaybackAudioTrack {
     this.isDefault = false,
     this.isOriginal = false,
     this.isDescriptive = false,
+    this.file,
   });
 
   final String id;
@@ -85,6 +96,7 @@ class PlaybackAudioTrack {
   final bool isDefault;
   final bool isOriginal;
   final bool isDescriptive;
+  final EngineFile? file;
 
   /// `ru`, `pt-br`: YouTube's own ids carry a kind as well, as in `ru.3`.
   String get language => (languageCode ?? '').split('.').first.replaceAll('_', '-').toLowerCase();
@@ -148,6 +160,24 @@ class PlaybackSourceResult {
       }
       return b;
     });
+  }
+
+  /// The best quality of at most [maxLines] lines, or the smallest where all
+  /// are larger. Null means no limit.
+  PlaybackQuality? startQuality(int? maxLines) {
+    if (maxLines == null || qualities.isEmpty) return bestQuality;
+    int rank(PlaybackQuality q) => q.lines <= maxLines ? q.lines : -q.lines;
+    return qualities.reduce((PlaybackQuality a, PlaybackQuality b) {
+      if (rank(a) != rank(b)) return rank(b) > rank(a) ? b : a;
+      return (b.fps ?? 0) > (a.fps ?? 0) ? b : a;
+    });
+  }
+
+  /// The sound to load beside [quality]: none when it is inside the picture's
+  /// own file.
+  PlaybackAudioTrack? trackBeside(PlaybackQuality? quality, String language) {
+    final PlaybackAudioTrack? track = audioTrackFor(language);
+    return track == null || (quality?.hasAudio ?? false) && !isVoiceOver(track) ? null : track;
   }
 
   PlaybackAudioTrack? get originalAudioTrack {

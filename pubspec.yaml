@@ -1,7 +1,7 @@
 name: zentro
 description: "Zentro - a local-first video app for Windows and Android."
 publish_to: "none"
-version: 1.4.0+6
+version: 1.5.0+7
 
 environment:
   sdk: ^3.14.0
@@ -44,6 +44,7 @@ dependencies:
   audioplayers: ^6.4.0
   # Renders the rigged 3D Zetti (assets/zetti3d) through Flutter GPU.
   flutter_scene: ^0.24.6
+  code_assets: ^2.2.0
   hooks: ^2.2.0
   vector_math: ^2.4.3
   image: ^4.13.1

@@ -1,9 +1,6 @@
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zentro/playback/playback_models.dart';
-import 'package:zentro/playback/sources/invidious_source.dart';
 import 'package:zentro/playback/sources/source_utils.dart';
 
 PlaybackAudioTrack track(String id, {bool original = false, bool descriptive = false, String? language}) =>
@@ -57,43 +54,6 @@ void main() {
     ]);
     expect(other.matching(dubbed.audioTrackFor('ru')!)?.id, 'ru.dubbed');
     expect(other.matching(dubbed.audioTrackFor('de')!), isNull);
-  });
-
-  test('Invidious: every voice-over once, and never a dub in place of the original', () async {
-    final HttpServer server = await HttpServer.bind('127.0.0.1', 0);
-    addTearDown(() => server.close(force: true));
-    Map<String, Object> audio(String tags, int bitrate) => <String, Object>{
-      'type': 'audio/mp4; codecs="mp4a.40.2"',
-      'container': 'm4a',
-      'bitrate': '$bitrate',
-      'url': 'https://media.example/videoplayback?b=$bitrate&xtags=${Uri.encodeQueryComponent(tags)}',
-    };
-    server.listen((HttpRequest r) {
-      r.response
-        ..headers.contentType = ContentType.json
-        ..write(
-          jsonEncode(<String, Object>{
-            'liveNow': false,
-            'formatStreams': <Object>[],
-            'adaptiveFormats': <Object>[
-              <String, Object>{'type': 'video/mp4', 'resolution': '720p', 'size': '1280x720', 'url': 'https://media.example/v', 'bitrate': '1'},
-              audio('acont=original:lang=en-US', 128000),
-              audio('acont=dubbed:lang=ru', 48000),
-              // The most bits of all.
-              audio('acont=dubbed:lang=ru', 160000),
-              audio('acont=descriptive:lang=en-US', 90000),
-            ],
-          }),
-        )
-        ..close();
-    });
-    final PlaybackSourceResult r = await InvidiousSource(
-      instances: <String>['http://127.0.0.1:${server.port}'],
-    ).resolve('0e3GPea1Tyg');
-    expect(r.audioTracks, hasLength(3));
-    expect(r.audioTrackFor('original')!.language, 'en-us');
-    expect(r.audioTrackFor('original')!.isDescriptive, isFalse);
-    expect(r.audioTrackFor('ru')!.bitrate, 160000);
   });
 
   test('the address of a stream tells its language', () {

@@ -29,6 +29,7 @@ import '../common/labels.dart';
 import '../library/library_screen.dart';
 import '../profile/person_avatar.dart';
 import '../profile/profile_editor.dart';
+import 'servers_dialog.dart';
 import '../../playback/sources/source_utils.dart';
 
 class _StorageInfo {
@@ -371,6 +372,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             ),
                           ),
                         ),
+                        Divider(height: ZSpace.lg, color: c.border),
+                        _SettingRow(
+                          title: context.strings.startQuality,
+                          description: context.strings.startQualityHint,
+                          control: _CodePicker(
+                            key: const ValueKey<String>('start-quality'),
+                            value: settings.bestQualityAtStart ? 'best' : 'fullHd',
+                            entries: <String, String>{
+                              'fullHd': 'Full HD (1080p)',
+                              'best': context.strings.startQualityBest,
+                            },
+                            onChanged: (String code) => _apply(
+                              () => ref.read(settingsControllerProvider.notifier).setBestQualityAtStart(code == 'best'),
+                            ),
+                          ),
+                        ),
+                        Divider(height: ZSpace.lg, color: c.border),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.preload,
+                          onChanged: (bool value) => _apply(
+                            () => ref.read(settingsControllerProvider.notifier).setPreload(value),
+                          ),
+                          title: Text(context.strings.preload),
+                          subtitle: Text(context.strings.preloadHint),
+                        ),
                         if (isAndroid) ...<Widget>[
                           Divider(height: ZSpace.lg, color: c.border),
                           SwitchListTile.adaptive(
@@ -394,6 +421,40 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                           title: Text(context.strings.zettiSounds),
                           subtitle: Text(context.strings.zettiSoundsHint),
+                        ),
+                      ],
+                    ),
+                    _SettingsSection(
+                      title: context.strings.sources,
+                      subtitle: context.strings.sourcesHint,
+                      icon: Icons.hub_outlined,
+                      children: <Widget>[
+                        _SettingRow(
+                          title: context.strings.invidiousServers,
+                          description: settings.invidiousServers.isEmpty
+                              ? context.strings.invidiousServersUsual
+                              : settings.invidiousServers.map((String s) => Uri.parse(s).host).join(', '),
+                          control: OutlinedButton(
+                            onPressed: () async {
+                              final List<String>? servers = await showDialog<List<String>>(
+                                context: context,
+                                builder: (_) => ServersDialog(servers: settings.invidiousServers),
+                              );
+                              if (servers == null) return;
+                              await _apply(() => ref.read(settingsControllerProvider.notifier).setInvidiousServers(servers));
+                            },
+                            child: Text(context.strings.manage),
+                          ),
+                        ),
+                        Divider(height: ZSpace.lg, color: c.border),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.usePiped,
+                          onChanged: (bool value) => _apply(
+                            () => ref.read(settingsControllerProvider.notifier).setUsePiped(value),
+                          ),
+                          title: Text(context.strings.usePiped),
+                          subtitle: Text(context.strings.usePipedHint),
                         ),
                       ],
                     ),

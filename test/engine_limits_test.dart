@@ -26,7 +26,7 @@ void main() {
       // Without a window MediaKit leaves the picture out.
       await engine.setProperty('vid', 'auto');
       if (limited) await limitEngine(player, roots: roots);
-      await player.open(Media(name.startsWith('https:') ? name : File('${samples.path}/$name').absolute.path));
+      await player.open(Media(name.startsWith('http') ? name : File('${samples.path}/$name').absolute.path));
       await player.stream.position
           .firstWhere((Duration at) => at > const Duration(milliseconds: 300))
           .timeout(const Duration(seconds: 6));
@@ -39,7 +39,32 @@ void main() {
     }
   }
 
-  for (final String name in <String>['h264.mp4', 'vp9.webm', 'av1.webm', 'av1.mp4', 'hls/live.m3u8']) {
+  test('a broadcast plays from the network, and never with a file of this computer in it', () async {
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    server.listen((HttpRequest request) async {
+      if (request.uri.path == '/files.m3u8') {
+        // The same broadcast, with its parts taken from the disk.
+        final String folder = Uri.directory(Directory('${samples.path}/hls').absolute.path).toString();
+        request.response.write(
+          (await File('${samples.path}/hls/live.m3u8').readAsString())
+              .replaceAllMapped(RegExp(r'^(?!#)\S+', multiLine: true), (Match m) => '$folder${m[0]}')
+              .replaceAll('URI="', 'URI="$folder'),
+        );
+      } else {
+        request.response.add(await File('${samples.path}${request.uri.path}').readAsBytes());
+      }
+      await request.response.close().catchError((Object _) {});
+    }, onError: (Object _) {});
+    try {
+      final String base = 'http://127.0.0.1:${server.port}';
+      expect(await plays('$base/hls/live.m3u8'), isTrue);
+      expect(await plays('$base/files.m3u8'), isFalse);
+    } finally {
+      await server.close(force: true);
+    }
+  }, skip: skip);
+
+  for (final String name in <String>['h264.mp4', 'vp9.webm', 'av1.webm', 'av1.mp4']) {
     test('$name plays', () async => expect(await plays(name), isTrue), skip: skip);
   }
   for (final String name in <String>['mjpeg.avi', 'flv1.flv', 'mpeg4.mp4']) {
@@ -72,14 +97,22 @@ void main() {
       expect(await plays(url, limited: false), isTrue, reason: 'the server itself is broken');
       expect(await plays(url), isFalse);
       // The parts of a broadcast come over connections of their own.
-      final File parts = File('${samples.path}/hls/remote.m3u8');
-      await parts.writeAsString(
+      final String parts =
+
         (await File('${samples.path}/hls/live.m3u8').readAsString())
             .replaceAllMapped(RegExp(r'^(?!#)\S+', multiLine: true), (Match m) => 'https://127.0.0.1:${server.port}/hls/${m[0]}')
-            .replaceAll('URI="', 'URI="https://127.0.0.1:${server.port}/hls/'),
-      );
-      expect(await plays('hls/remote.m3u8', limited: false), isTrue, reason: 'the server itself is broken');
-      expect(await plays('hls/remote.m3u8'), isFalse);
+            .replaceAll('URI="', 'URI="https://127.0.0.1:${server.port}/hls/');
+      final HttpServer list = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      list.listen((HttpRequest request) => request.response
+        ..write(parts)
+        ..close());
+      final String remote = 'http://127.0.0.1:${list.port}/remote.m3u8';
+      try {
+        expect(await plays(remote, limited: false), isTrue, reason: 'the server itself is broken');
+        expect(await plays(remote), isFalse);
+      } finally {
+        await list.close(force: true);
+      }
     } finally {
       await server.close(force: true);
     }
