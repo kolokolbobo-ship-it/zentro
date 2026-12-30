@@ -77,12 +77,17 @@ abstract final class TopicClassifier {
 
   /// The topic of the catalog when it is one of ours, otherwise a guess.
   static String? ofVideo(Video video) {
-    final String? known = switch (video.categoryId) {
+    return known(video.categoryId) ?? classify('${video.title} ${video.channelTitle}');
+  }
+
+  /// The one of our topics that a category of a source stands for.
+  static String? known(String? categoryId) {
+    final String? id = switch (categoryId) {
       'news-politics' => 'news',
       'film-animation' => 'movies',
-      final String? id => id,
+      final String? other => other,
     };
-    return topicIds.contains(known) ? known : classify('${video.title} ${video.channelTitle}');
+    return topicIds.contains(id) ? id : null;
   }
 
   /// The best matching topic, or null when nothing (or nothing decisive)

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/library_import/import_control.dart';
 import '../data/library_import/library_importer.dart';
 import '../data/library_import/imported_library.dart';
+import '../data/youtube_account/browser_session.dart';
 import '../data/youtube_account/youtube_session.dart';
 import '../data/youtube_account/youtube_transfer.dart';
 import 'providers.dart';
@@ -119,10 +120,13 @@ class YouTubeTransferController extends StateNotifier<YouTubeTransferState> {
     await _save();
   }
 
+  /// Installed browsers to choose from, if this system needs one.
+  List<SystemBrowser> get browsers => _session.browsers;
+
   /// Opens Google's page. False when the person closed it.
-  Future<bool> connect({required String title}) async {
+  Future<bool> connect({required String title, SystemBrowser? browser}) async {
     await ready;
-    if (!await _session.signIn(title: title)) return false;
+    if (!await _session.signIn(title: title, browser: browser)) return false;
     // Cookies alone prove nothing: YouTube has to say it knows the person.
     if (!await _session.check()) throw const YouTubeSessionException(YouTubeSessionError.signedOut);
     state = state.copyWith(connected: true, asked: true, expired: false);

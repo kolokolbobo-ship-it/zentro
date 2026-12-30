@@ -19,6 +19,7 @@ class PlayQueue extends ChangeNotifier {
     this._onProgress,
     this._onStarted,
     this._isOnline,
+    this._isHere,
   }) {
     _player.addListener(_onPlayer);
     restored = restore();
@@ -40,6 +41,9 @@ class PlayQueue extends ChangeNotifier {
   int _told = 0;
   final void Function(Video video)? _onStarted;
   final bool Function()? _isOnline;
+
+  /// Whether a video can be played without a connection.
+  final Future<bool> Function(String videoId)? _isHere;
 
   late final Future<void> restored;
   List<Video> _items = <Video>[];
@@ -132,7 +136,22 @@ class PlayQueue extends ChangeNotifier {
   }
 
   Future<void> next() async {
-    if (_items.isNotEmpty) await _start(_items.first);
+    final Video? video = await _following();
+    if (video != null) await _start(video);
+  }
+
+  /// Without a connection the first one that is on the device; those before it
+  /// stay in the queue for later.
+  Future<Video?> _following() async {
+    if (_isHere == null || (_isOnline?.call() ?? true)) return _items.firstOrNull;
+    for (final Video v in items) {
+      if (await _isHere(v.id)) return v;
+    }
+    if (_advancing) {
+      _advancing = false;
+      if (!_disposed) notifyListeners();
+    }
+    return null;
   }
 
   /// The video before, or the beginning of this one.
@@ -224,13 +243,29 @@ class PlayQueue extends ChangeNotifier {
 
   void _skip(Video video) {
     _advancing = false;
-    // Without a connection nothing would play, and the whole queue would be gone.
-    if (_items.isEmpty || !(_isOnline?.call() ?? true) || ++_skips > _mostSkips) {
+    if (!(_isOnline?.call() ?? true)) {
+      unawaited(_goOnOffline(video));
+      return;
+    }
+    if (_items.isEmpty || ++_skips > _mostSkips) {
       notifyListeners();
       return;
     }
     _skipped.add(video);
     unawaited(next());
+  }
+
+  /// The connection went away in the middle of [video]. It waits in the queue
+  /// for better times, while what is on the device goes on.
+  Future<void> _goOnOffline(Video video) async {
+    final Video? next = _isHere == null ? null : await _following();
+    if (next == null || _disposed || _player.videoId != video.id) {
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    await _start(next);
+    _items.insert(0, video);
+    await _save();
   }
 
   Future<void> _save([Iterable<Video> fresh = const <Video>[]]) {

@@ -27,6 +27,13 @@ class SettingsRepository {
   static const String speedKey = 'player.speed';
   static const String pipedKey = 'sources.piped';
   static const String invidiousKey = 'sources.invidious_servers';
+  static const String tunnelKey = 'tunnel.on';
+  static const String tunnelMobileKey = 'tunnel.on_mobile';
+  static const String tunnelLimitKey = 'tunnel.limit_mb';
+  static const String captionsKey = 'phrases.keep';
+  static const String verticalKey = 'vertical.on';
+  static const String verticalMobileKey = 'vertical.ahead_on_mobile';
+  static const String verticalReminderKey = 'vertical.reminder_minutes';
 
   Future<AppSettings> load() async {
     final Map<String, String> values = await _dao.all();
@@ -47,6 +54,13 @@ class SettingsRepository {
       usePiped: values[pipedKey] == 'true',
       defaultSpeed: _speed(values[speedKey]),
       invidiousServers: (values[invidiousKey] ?? '').split('\n').where((String s) => s.isNotEmpty).toList(growable: false),
+      vertical: values[verticalKey] != 'false',
+      verticalAheadOnMobile: values[verticalMobileKey] == 'true',
+      verticalReminderMinutes: (int.tryParse(values[verticalReminderKey] ?? '') ?? 0).clamp(0, 240),
+      tunnel: values[tunnelKey] == 'true',
+      tunnelOnMobile: values[tunnelMobileKey] == 'true',
+      tunnelLimitMb: (int.tryParse(values[tunnelLimitKey] ?? '') ?? 1000).clamp(100, 100000),
+      keepCaptions: values[captionsKey] != 'false',
     );
   }
 
@@ -67,6 +81,13 @@ class SettingsRepository {
     await _dao.set(speedKey, '${settings.defaultSpeed}');
     await _dao.set(pipedKey, '${settings.usePiped}');
     await _dao.set(invidiousKey, settings.invidiousServers.join('\n'));
+    await _dao.set(tunnelKey, '${settings.tunnel}');
+    await _dao.set(tunnelMobileKey, '${settings.tunnelOnMobile}');
+    await _dao.set(tunnelLimitKey, '${settings.tunnelLimitMb}');
+    await _dao.set(captionsKey, '${settings.keepCaptions}');
+    await _dao.set(verticalKey, '${settings.vertical}');
+    await _dao.set(verticalMobileKey, '${settings.verticalAheadOnMobile}');
+    await _dao.set(verticalReminderKey, '${settings.verticalReminderMinutes}');
   }
 
   ThemePreference _theme(String? value) {

@@ -1,0 +1,27 @@
+# Zentro for Arch Linux and systems built on it, from the finished build.
+pkgname=zentro-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='A quiet, local-first client for YouTube and PeerTube'
+arch=('x86_64')
+url='https://github.com/kolokolbobo-ship-it/zentro'
+license=('GPL-3.0-only')
+depends=('gtk3' 'mpv' 'sqlite' 'gst-plugins-base-libs' 'xdg-utils')
+optdepends=('firefox: to bring a YouTube library along'
+            'chromium: to bring a YouTube library along'
+            'networkmanager: to notice when the connection is gone')
+provides=('zentro')
+conflicts=('zentro')
+options=('!strip' '!debug')
+source=("$url/releases/download/v$pkgver/Zentro-$pkgver-linux-x64.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+  cd "Zentro-$pkgver-linux-x64"
+  install -d "$pkgdir/opt" "$pkgdir/usr/bin"
+  cp -r zentro "$pkgdir/opt/zentro"
+  ln -s /opt/zentro/zentro "$pkgdir/usr/bin/zentro"
+  install -Dm644 app.zentro.desktop "$pkgdir/usr/share/applications/app.zentro.desktop"
+  install -Dm644 app.zentro.png "$pkgdir/usr/share/icons/hicolor/256x256/apps/app.zentro.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

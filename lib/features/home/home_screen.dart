@@ -191,6 +191,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: <Widget>[
               SliverToBoxAdapter(child: _TopBar(edge: edge, onRefresh: _refresh)),
+              // Wider windows have these in the menu.
+              if (opening && MediaQuery.sizeOf(context).width < ZLayout.tabletBreakpoint)
+                SliverToBoxAdapter(child: _Places(edge: edge)),
               if (opening)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -282,6 +285,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Ways into Zentro that the bar of a phone has no room for.
+class _Places extends ConsumerWidget {
+  const _Places({required this.edge});
+
+  final double edge;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool vertical = ref.watch(settingsControllerProvider.select((AppSettings s) => s.vertical));
+    final ZScheme c = ZScheme.of(context);
+    final AppStrings strings = context.strings;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.fromLTRB(edge, 0, edge, ZSpace.sm),
+      child: Row(
+        spacing: ZSpace.xs,
+        children: <Widget>[
+          for (final (IconData icon, String label, String place) in <(IconData, String, String)>[
+            (Icons.explore_outlined, strings.overview, '/overview'),
+            if (vertical) (Icons.smartphone_outlined, 'Vertical', '/vertical'),
+            (Icons.route_outlined, strings.trip, '/trip'),
+          ])
+            ActionChip(
+              avatar: Icon(icon, size: 18, color: c.accentStrong),
+              label: Text(label),
+              onPressed: () => place == '/overview' ? context.go(place) : context.push(place),
+            ),
+        ],
+      ),
     );
   }
 }

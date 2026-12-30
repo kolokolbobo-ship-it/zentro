@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants.dart';
 import '../core/l10n/app_strings.dart';
+import '../data/downloads/tunnel.dart';
 import '../data/settings/app_settings.dart';
 import '../data/youtube/models.dart' show Video;
 import '../design/components.dart' show ZVideoIntent;
@@ -27,6 +28,7 @@ class ZentroApp extends ConsumerStatefulWidget {
 class _ZentroAppState extends ConsumerState<ZentroApp> {
   final GlobalKey<ScaffoldMessengerState> _messenger = GlobalKey<ScaffoldMessengerState>();
   StreamSubscription<Video>? _skipped;
+  Timer? _forget;
 
   @override
   void initState() {
@@ -44,6 +46,7 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
   @override
   void dispose() {
     unawaited(_skipped?.cancel());
+    _forget?.cancel();
     super.dispose();
   }
 
@@ -61,6 +64,12 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
     ref.watch(speedMemoryProvider);
     ref.watch(sleepTimerProvider);
     ref.watch(playQueueProvider);
+    ref.watch(tunnelProvider);
+    ref.watch(phraseLibraryProvider);
+    ref.listen<int>(libraryRevisionProvider, (_, _) {
+      _forget?.cancel();
+      _forget = Timer(const Duration(seconds: 20), () => unawaited(ref.read(phraseLibraryProvider).prune()));
+    });
     ref.listen<double>(
       settingsControllerProvider.select((AppSettings s) => s.defaultSpeed),
       (double? _, double _) => ref.read(speedMemoryProvider).defaultChanged(),

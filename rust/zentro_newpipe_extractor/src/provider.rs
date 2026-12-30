@@ -4,7 +4,7 @@ use std::pin::Pin;
 use serde::Serialize;
 
 use crate::error::{Error, Result};
-use crate::model::{ChannelItem, Page, PlaylistItem, Search, StreamInfo, VideoItem};
+use crate::model::{ChannelItem, Comments, Page, PlaylistItem, Search, StreamInfo, VideoItem};
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
@@ -45,6 +45,13 @@ pub trait Provider: Send + Sync {
         unsupported()
     }
     fn channel_videos<'a>(&'a self, _id: &'a str, _popular: bool, _page: Option<&'a str>) -> BoxFuture<'a, Page> {
+        unsupported()
+    }
+    fn channel_vertical<'a>(&'a self, _id: &'a str, _page: Option<&'a str>) -> BoxFuture<'a, Page> {
+        unsupported()
+    }
+    /// [`Error::Unsupported`] where a video has none.
+    fn comments<'a>(&'a self, _id: &'a str, _page: Option<&'a str>) -> BoxFuture<'a, Comments> {
         unsupported()
     }
     fn channel_playlists<'a>(&'a self, _id: &'a str, _page: Option<&'a str>) -> BoxFuture<'a, Page> {

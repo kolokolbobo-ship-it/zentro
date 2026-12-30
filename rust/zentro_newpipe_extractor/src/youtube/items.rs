@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 use crate::text::{ago, clock, count, number, text};
-use crate::model::{ChannelItem, Page, PlaylistItem, VideoItem};
+use crate::model::{ChannelItem, CommentItem, Comments, Page, PlaylistItem, VideoItem};
 
 /// Every item inside [`value`], in the order of the page. YouTube wraps the same
 /// items in ever new boxes, so they are looked for instead of expected.
@@ -19,7 +19,7 @@ pub fn page(value: &Value) -> Page {
 }
 
 fn total(page: &Page) -> usize {
-    page.videos.len() + page.channels.len() + page.playlists.len()
+    page.videos.len() + page.vertical.len() + page.channels.len() + page.playlists.len()
 }
 
 /// [`marked`] is how many items there were when the mark was found. A playlist
@@ -51,6 +51,7 @@ fn walk(value: &Value, found: &mut Page, marked: &mut usize, depth: usize) {
                     "channelRenderer" | "gridChannelRenderer" => found.channels.extend(channel(inner)),
                     "playlistRenderer" | "gridPlaylistRenderer" => found.playlists.extend(playlist(inner)),
                     "lockupViewModel" => lockup(inner, found),
+                    "shortsLockupViewModel" => found.vertical.extend(vertical(inner)),
                     _ => walk(inner, found, marked, depth + 1),
                 }
             }
@@ -111,6 +112,65 @@ fn video(item: &Value) -> Option<VideoItem> {
         is_live,
         ..VideoItem::default()
     })
+}
+
+/// YouTube says neither whose it is nor how long.
+fn vertical(item: &Value) -> Option<VideoItem> {
+    let watch = &item["onTap"]["innertubeCommand"]["reelWatchEndpoint"];
+    let id = watch["videoId"].as_str()?;
+    let lines = &item["overlayMetadata"];
+    let second = parts_of(&lines["secondRow"]).map(|part| text(&part["text"])).chain([text(&lines["secondaryText"])]).collect::<Vec<_>>().join(" · ");
+    let title = text(&lines["primaryText"]);
+    let mut thumbnail_url = picture(&watch["thumbnail"]["thumbnails"]);
+    if thumbnail_url.is_empty() {
+        thumbnail_url = format!("https://i.ytimg.com/vi/{id}/oar2.jpg");
+    }
+    (!title.is_empty()).then(|| VideoItem {
+        id: id.to_owned(),
+        title,
+        thumbnail_url,
+        view_count: second.split('·').find(|t| t.contains("view")).and_then(count),
+        published_at: second.split('·').find_map(ago).map(|s| now() - s),
+        ..VideoItem::default()
+    })
+}
+
+fn parts_of(row: &Value) -> impl Iterator<Item = &Value> {
+    row["metadataParts"].as_array().into_iter().flatten()
+}
+
+/// The mark that asks for the comments on the page of a video. Absent where
+/// they are turned off.
+pub fn comments_token(page: &Value) -> Option<String> {
+    let blocks = page["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"].as_array()?;
+    let block = blocks.iter().map(|b| &b["itemSectionRenderer"]).find(|b| b["sectionIdentifier"].as_str() == Some("comment-item-section"))?;
+    block["contents"].as_array()?.iter().find_map(continuation)
+}
+
+/// The texts come apart from the list, in the order of the list.
+pub fn comments(answer: &Value) -> Comments {
+    let changes = answer["frameworkUpdates"]["entityBatchUpdate"]["mutations"].as_array();
+    let comments = changes.into_iter().flatten().filter_map(|change| {
+        let one = &change["payload"]["commentEntityPayload"];
+        let properties = &one["properties"];
+        // One can be nothing but a picture.
+        let content = properties["content"]["content"].as_str().filter(|s| !s.trim().is_empty())?;
+        Some(CommentItem {
+            id: properties["commentId"].as_str()?.to_owned(),
+            text: content.to_owned(),
+            author: one["author"]["displayName"].as_str().unwrap_or_default().to_owned(),
+            author_avatar_url: one["author"]["avatarThumbnailUrl"].as_str().unwrap_or_default().to_owned(),
+            likes: one["toolbar"]["likeCountNotliked"].as_str().and_then(count),
+            published_at: properties["publishedTime"].as_str().and_then(ago).map(|s| now() - s),
+        })
+    });
+    let received = answer["onResponseReceivedEndpoints"].as_array().into_iter().flatten();
+    // The last entry of the list itself; the replies have marks of their own.
+    let next = received
+        .flat_map(|r| [&r["reloadContinuationItemsCommand"], &r["appendContinuationItemsAction"]])
+        .filter_map(|r| r["continuationItems"].as_array()?.last().and_then(continuation))
+        .last();
+    Comments { comments: comments.collect(), next }
 }
 
 fn channel(item: &Value) -> Option<ChannelItem> {
@@ -240,6 +300,34 @@ mod tests {
         let mark = |token: &str| json!({ "continuationItemViewModel": { "continuationCommand": { "innertubeCommand": { "continuationCommand": { "token": token } } } } });
         let answer = json!([{ "contents": [{ "videoRenderer": { "videoId": "a" } }, mark("rest")] }, mark("suggestions")]);
         assert_eq!(page(&answer).next.as_deref(), Some("rest"));
+    }
+
+    #[test]
+    fn upright_videos_are_kept_apart() {
+        let answer = json!([{ "shortsLockupViewModel": {
+            "onTap": { "innertubeCommand": { "reelWatchEndpoint": { "videoId": "v", "thumbnail": { "thumbnails": [{ "url": "https://i/v.jpg", "width": 1080 }] } } } },
+            "overlayMetadata": { "primaryText": { "content": "Up" }, "secondRow": { "metadataParts": [{ "text": { "content": "147K views · 1d ago" } }] } }
+        } }, { "videoRenderer": { "videoId": "a" } }]);
+        let page = page(&answer);
+        assert_eq!((page.videos.len(), page.vertical.len()), (1, 1));
+        let video = &page.vertical[0];
+        assert_eq!((video.title.as_str(), video.view_count, video.thumbnail_url.as_str()), ("Up", Some(147_000), "https://i/v.jpg"));
+    }
+
+    #[test]
+    fn comments_have_their_text_and_the_mark_of_the_list() {
+        let mark = |token: &str| json!({ "continuationItemRenderer": { "continuationEndpoint": { "continuationCommand": { "token": token } } } });
+        let answer = json!({
+            "onResponseReceivedEndpoints": [{ "reloadContinuationItemsCommand": { "continuationItems": [{ "commentThreadRenderer": { "replies": [mark("replies")] } }, mark("more")] } }],
+            "frameworkUpdates": { "entityBatchUpdate": { "mutations": [{ "payload": {} }, { "payload": { "commentEntityPayload": {
+                "properties": { "commentId": "c", "content": { "content": "Hi" }, "publishedTime": "2 days ago" },
+                "author": { "displayName": "@a" }, "toolbar": { "likeCountNotliked": "2.8K" }
+            } } }] } }
+        });
+        let page = comments(&answer);
+        assert_eq!((page.comments.len(), page.next.as_deref()), (1, Some("more")));
+        assert_eq!((page.comments[0].text.as_str(), page.comments[0].likes), ("Hi", Some(2800)));
+        assert!(comments(&json!({})).comments.is_empty());
     }
 
     #[test]

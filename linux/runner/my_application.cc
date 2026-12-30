@@ -20,6 +20,14 @@ static void first_frame_cb(MyApplication* self, FlView* view) {
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
 
+  // Started again, for example by a link: the window that is there comes to
+  // the front, and app_links hands the link to it.
+  GList* windows = gtk_application_get_windows(GTK_APPLICATION(application));
+  if (windows != nullptr) {
+    gtk_window_present(GTK_WINDOW(windows->data));
+    return;
+  }
+
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1440, 920);
@@ -79,7 +87,8 @@ static gboolean my_application_local_command_line(GApplication* application,
   g_application_activate(application);
   *exit_status = 0;
 
-  return TRUE;
+  // The arguments go on to the first window, where app_links reads them.
+  return FALSE;
 }
 
 // Implements GApplication::startup.
@@ -125,7 +134,12 @@ MyApplication* my_application_new() {
   // the application to be recognized beyond its binary name.
   g_set_prgname(APPLICATION_ID);
 
+  // Checks run beside the Zentro that somebody uses.
+  const int flags = g_getenv("ZENTRO_SEPARATE") != nullptr
+                        ? G_APPLICATION_NON_UNIQUE
+                        : G_APPLICATION_HANDLES_COMMAND_LINE |
+                              G_APPLICATION_HANDLES_OPEN;
   return MY_APPLICATION(g_object_new(my_application_get_type(),
                                      "application-id", APPLICATION_ID, "flags",
-                                     G_APPLICATION_NON_UNIQUE, nullptr));
+                                     flags, nullptr));
 }

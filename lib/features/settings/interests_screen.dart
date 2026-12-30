@@ -36,7 +36,7 @@ final _interestsDataProvider = FutureProvider.autoDispose<_InterestsData>((Ref r
     profile: await loadInterestProfile(library, ref.read(settingsControllerProvider)),
     blocked: await library.blockedCategories(),
     dismissedCount: await library.dismissedCount(),
-    hasImported: (await library.interestSeeds()).isNotEmpty,
+    hasImported: (await library.interestSeeds()).any((InterestSeed s) => s.source != InterestSeed.sourceOverview),
     imported: ImportSummary.decode(
       await ref.watch(databaseProvider).settings.get(LibraryImporter.summaryKey),
     ),

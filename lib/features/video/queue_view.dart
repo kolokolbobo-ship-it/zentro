@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../data/downloads/download_manager.dart';
 import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
@@ -36,6 +37,9 @@ class QueueSliver extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final PlayQueue queue = ref.watch(playQueueProvider);
     final AppStrings strings = context.strings;
+    final Set<String> here = ref.watch(downloadedIdsProvider).valueOrNull ?? const <String>{};
+    final bool online = ref.watch(isOnlineProvider);
+    final Set<String> early = ref.read(downloadManagerProvider).early;
     Widget narrow(Widget child) => Center(
       heightFactor: 1,
       child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
@@ -74,6 +78,13 @@ class QueueSliver extends ConsumerWidget {
                         Expanded(
                           child: VideoListRow(
                             video: video,
+                            note: early.contains(video.id) && here.contains(video.id)
+                                ? strings.savedAhead
+                                : here.contains(video.id)
+                                ? strings.downloaded
+                                : online
+                                ? null
+                                : strings.notHere,
                             removeTooltip: strings.queueRemove,
                             onTap: () => unawaited(queue.play(video)),
                             onRemove: () => unawaited(queue.remove(video.id)),

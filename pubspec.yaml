@@ -1,7 +1,7 @@
 name: zentro
 description: "Zentro - a local-first video app for Windows and Android."
 publish_to: "none"
-version: 1.5.0+7
+version: 1.8.0+8
 
 environment:
   sdk: ^3.14.0

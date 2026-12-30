@@ -255,6 +255,8 @@ impl PeerTube {
                 SearchKind::Videos => page.videos.extend(video(item)),
                 SearchKind::Channels => page.channels.extend(channel(item)),
                 SearchKind::Playlists => page.playlists.extend(playlist(item)),
+                // It does not say which way up its videos are.
+                SearchKind::Vertical => {}
             }
         }
         Ok(page)

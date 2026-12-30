@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 
 use crate::error::{Error, Result, Unavailable};
 use crate::http::HttpClient;
-use crate::model::{ChannelItem, Page, PlaylistItem, Search, StreamInfo, VideoItem};
+use crate::model::{ChannelItem, Comments, Page, PlaylistItem, Search, StreamInfo, VideoItem};
 use crate::provider::{BoxFuture, Capabilities, Provider};
 use clients::{ClientInfo, FOR_STREAMS, VISIONOS, WEB};
 
@@ -262,6 +262,33 @@ impl YouTube {
         Ok(list)
     }
 
+    /// The upright videos of one channel, newest first.
+    async fn upright(&self, id: &str, token: Option<&str>) -> Result<Page> {
+        if let Some(token) = token {
+            return self.next_page("browse", token).await;
+        }
+        let Some(page) = self.tab(id, pages::VERTICAL_TAB, "Shorts").await? else { return Ok(Page::default()) };
+        let mut list = items::page(&page["contents"]);
+        let owner = pages::channel(id, &page)?;
+        for video in &mut list.vertical {
+            video.channel_id.clone_from(&owner.id);
+            video.channel_title.clone_from(&owner.title);
+            video.channel_avatar_url.clone_from(&owner.avatar_url);
+        }
+        Ok(list)
+    }
+
+    async fn talk(&self, id: &str, token: Option<&str>) -> Result<Comments> {
+        if let Some(token) = token {
+            return Ok(items::comments(&self.web("next", json!({ "continuation": token })).await?));
+        }
+        check_id(id)?;
+        match items::comments_token(&self.web("next", json!({ "videoId": id })).await?) {
+            Some(token) => Ok(items::comments(&self.web("next", json!({ "continuation": token })).await?)),
+            None => Err(Error::Unsupported),
+        }
+    }
+
     async fn list(&self, id: &str, token: Option<&str>) -> Result<Page> {
         if let Some(token) = token {
             return self.next_page("browse", token).await;
@@ -334,6 +361,12 @@ impl Provider for YouTube {
     }
     fn channel_videos<'a>(&'a self, id: &'a str, popular: bool, page: Option<&'a str>) -> BoxFuture<'a, Page> {
         Box::pin(self.uploads(id, popular, page))
+    }
+    fn channel_vertical<'a>(&'a self, id: &'a str, page: Option<&'a str>) -> BoxFuture<'a, Page> {
+        Box::pin(self.upright(id, page))
+    }
+    fn comments<'a>(&'a self, id: &'a str, page: Option<&'a str>) -> BoxFuture<'a, Comments> {
+        Box::pin(self.talk(id, page))
     }
     fn channel_playlists<'a>(&'a self, id: &'a str, page: Option<&'a str>) -> BoxFuture<'a, Page> {
         Box::pin(async move {

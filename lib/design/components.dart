@@ -416,7 +416,7 @@ int videoGridColumns(double width) => width >= 1560
     : 1;
 
 /// Columns and card height for a grid of videos in [width].
-SliverGridDelegate videoGridDelegate(BuildContext context, double width) {
+SliverGridDelegateWithFixedCrossAxisCount videoGridDelegate(BuildContext context, double width) {
   final int columns = videoGridColumns(width);
   const double spacing = ZSpace.md;
   return SliverGridDelegateWithFixedCrossAxisCount(

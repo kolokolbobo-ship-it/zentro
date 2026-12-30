@@ -1341,3 +1341,20 @@ String? _audioDetail(AppStrings strings, PlaybackAudioTrack track) {
   ];
   return parts.isEmpty ? null : parts.join(', ');
 }
+
+/// The picture of [player] with nothing on it.
+class PlainPicture extends StatelessWidget {
+  const PlainPicture({super.key, required this.player});
+
+  final PlaybackController player;
+
+  @override
+  Widget build(BuildContext context) =>
+      PlayerView.testPicture ??
+      Video(
+        controller: player.videoController,
+        controls: NoVideoControls,
+        fill: Colors.black,
+        pauseUponEnteringBackgroundMode: false,
+      );
+}

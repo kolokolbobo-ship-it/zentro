@@ -20,6 +20,9 @@ class InterestSeed {
   static const String sourceYouTube = 'youtube';
   static const String sourceZentro = 'zentro';
 
+  /// Answers given in the overview: more of this, or, below zero, less.
+  static const String sourceOverview = 'overview';
+
   final String source;
   final InterestKind kind;
 
@@ -167,7 +170,7 @@ InterestProfile computeInterestProfile({
   // made after that import. It counts once, at its strongest.
   final Map<(InterestKind, String), double> imported = <(InterestKind, String), double>{};
   for (final InterestSeed seed in seeds) {
-    if (seed.createdAt.millisecondsSinceEpoch <= resetAtMs || seed.key.isEmpty) continue;
+    if (seed.createdAt.millisecondsSinceEpoch <= resetAtMs || seed.key.isEmpty || seed.weight <= 0) continue;
     final (InterestKind, String) key = (seed.kind, seed.key);
     imported[key] = math.max(imported[key] ?? 0, seed.weight * _decay(seed.createdAt, now, _seedHalfLife));
     if (seed.kind == InterestKind.channel && seed.title.isNotEmpty) {

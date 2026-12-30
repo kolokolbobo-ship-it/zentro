@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/share_links.dart';
 import '../local/app_folder.dart';
+import '../local/app_database.dart';
 import '../local/daos/download_dao.dart';
 import '../youtube/models.dart';
 import '../../playback/playback_models.dart';
@@ -27,7 +28,26 @@ class DownloadManager extends ChangeNotifier {
     required this._dao,
     this.onChanged,
     this.spokenLanguage,
+    this._loadEarly,
+    this._saveEarly,
   });
+
+  final Future<String?> Function()? _loadEarly;
+  final Future<void> Function(String)? _saveEarly;
+
+  /// Videos that Zentro downloaded ahead by itself, and may delete again.
+  Set<String> get early => _early;
+  Set<String> _early = <String>{};
+
+  /// The person wants [videos] themselves now: they stay.
+  Future<void> keep(Iterable<Video> videos) => _setEarly(_early.difference(<String>{for (final Video v in videos) v.id}));
+
+  Future<void> _setEarly(Set<String> next) async {
+    if (next.length == _early.length && next.containsAll(_early)) return;
+    _early = next;
+    await _saveEarly?.call(next.join('\n'));
+    _notify(force: true);
+  }
 
   /// The voice-over from the settings, for downloads chosen without a sheet.
   final String Function()? spokenLanguage;
@@ -85,6 +105,10 @@ class DownloadManager extends ChangeNotifier {
     _initialized = true;
     // Growable copy: DAO lists are fixed-length, but _replace inserts.
     _records = <DownloadRecord>[...await _dao.all()];
+    _early = <String>{
+      for (final String id in (await _loadEarly?.call() ?? '').split('\n'))
+        if (_records.any((DownloadRecord r) => r.videoId == id)) id,
+    };
     // Anything left mid-download by a killed process becomes paused.
     for (int i = 0; i < _records.length; i++) {
       if (_records[i].status == 'downloading') {
@@ -147,6 +171,7 @@ class DownloadManager extends ChangeNotifier {
     PlaybackAudioTrack? audioTrack,
   }) async {
     await init();
+    await keep(<Video>[video]);
     final String id = '${video.id}@${quality.label}';
     final DownloadRecord? existing = recordFor(id);
     if (existing != null && existing.isCompleted) return existing;
@@ -196,11 +221,16 @@ class DownloadManager extends ChangeNotifier {
   /// Queues many videos at once. The addresses of streams expire, so each video
   /// is asked for its qualities only when its turn comes, and then the best one
   /// of up to [maxLines] is taken. Returns how many were added.
-  Future<int> enqueueAll(List<Video> videos, {required int maxLines}) async {
+  Future<int> enqueueAll(List<Video> videos, {required int maxLines, bool early = false}) async {
     await init();
     final Directory root = await _rootDir();
     final DateTime now = DateTime.now();
     final List<Video> wanted = missing(videos);
+    if (early) {
+      await _setEarly(<String>{..._early, for (final Video v in wanted) v.id});
+    } else {
+      await keep(videos);
+    }
     // The newest record goes first, so the first video is added last.
     for (final (int i, Video video) in wanted.reversed.indexed) {
       final DownloadRecord record = DownloadRecord(
@@ -338,6 +368,9 @@ class DownloadManager extends ChangeNotifier {
     _pendingUrls.remove(id);
     _pendingAudio.remove(id);
     await _dao.delete(id);
+    if (record != null && !_records.any((DownloadRecord r) => r.videoId == record.videoId)) {
+      await _setEarly(_early.difference(<String>{record.videoId}));
+    }
     if (record != null) {
       final Directory dir = Directory(p.dirname(record.videoPath));
       if (await dir.exists()) await dir.delete(recursive: true).catchError((Object _) => dir);
@@ -599,9 +632,14 @@ class DownloadManager extends ChangeNotifier {
 
 /// App-wide download manager (single sequential worker).
 final downloadManagerProvider = Provider<DownloadManager>((Ref ref) {
+  final AppDatabase database = ref.watch(databaseProvider);
   final DownloadManager manager = DownloadManager(
-    sourceManager: ref.watch(sourceManagerProvider),
-    dao: ref.watch(databaseProvider).downloads,
+    // Its own: every question put to the one of the player ends the search for
+    // the video that somebody has just opened.
+    sourceManager: ref.watch(quietSourcesProvider),
+    dao: database.downloads,
+    loadEarly: () => database.settings.get('tunnel.videos'),
+    saveEarly: (String ids) => database.settings.set('tunnel.videos', ids),
     spokenLanguage: () => ref.read(settingsControllerProvider).spokenLanguage,
     onChanged: () {
       try {

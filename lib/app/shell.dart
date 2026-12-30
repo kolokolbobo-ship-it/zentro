@@ -11,14 +11,16 @@ import '../design/logo.dart';
 import '../design/theme.dart';
 import '../design/tokens.dart';
 import '../design/zetti_portrait.dart';
+import '../data/settings/app_settings.dart';
 import '../features/library/library_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/video/mini_player.dart';
+import 'providers.dart';
 import 'router.dart';
 
 /// Where the menu leads. Several places share the library, one tab each.
-enum _Place { home, search, subscriptions, playlists, history, library, settings, about }
+enum _Place { home, overview, vertical, trip, search, subscriptions, playlists, history, library, settings, about }
 
 @immutable
 class _Destination {
@@ -33,6 +35,9 @@ class _Destination {
 
 _Destination _destination(AppStrings strings, _Place place) => switch (place) {
   _Place.home => _Destination(place, strings.home, Icons.home_outlined, Icons.home_rounded, 'Ctrl+1'),
+  _Place.overview => _Destination(place, strings.overview, Icons.explore_outlined, Icons.explore_rounded),
+  _Place.vertical => _Destination(place, 'Vertical', Icons.smartphone_outlined, Icons.smartphone_rounded),
+  _Place.trip => _Destination(place, strings.trip, Icons.route_outlined, Icons.route_rounded),
   _Place.search => _Destination(place, strings.search, Icons.search_rounded, Icons.search_rounded, 'Ctrl+2'),
   _Place.subscriptions => _Destination(
     place, strings.subscriptions, Icons.subscriptions_outlined, Icons.subscriptions_rounded, //
@@ -94,6 +99,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       LibraryTab.history when !phone => _Place.history,
       _ => _Place.library,
     },
+    4 => _Place.overview,
     _ => _Place.settings,
   };
 
@@ -105,6 +111,12 @@ class _AppShellState extends ConsumerState<AppShell> {
     switch (place) {
       case _Place.home:
         branch(0);
+      case _Place.overview:
+        branch(4);
+      case _Place.vertical:
+        context.push('/vertical');
+      case _Place.trip:
+        context.push('/trip');
       case _Place.search:
         ref.read(searchFocusRequestProvider.notifier).state++;
         branch(1);
@@ -255,14 +267,15 @@ class _PhoneBar extends StatelessWidget {
   }
 }
 
-class _DesktopSidebar extends StatelessWidget {
+class _DesktopSidebar extends ConsumerWidget {
   const _DesktopSidebar({required this.current, required this.onSelect});
 
   final _Place current;
   final ValueChanged<_Place> onSelect;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool vertical = ref.watch(settingsControllerProvider.select((AppSettings s) => s.vertical));
     final ZScheme c = ZScheme.of(context);
     final AppStrings strings = context.strings;
     Widget item(_Place place) => _SidebarItem(
@@ -286,7 +299,8 @@ class _DesktopSidebar extends StatelessWidget {
                       padding: EdgeInsets.fromLTRB(ZSpace.sm, 0, ZSpace.sm, ZSpace.lg),
                       child: Align(alignment: AlignmentDirectional.centerStart, child: ZLogo(size: 19)),
                     ),
-                    for (final _Place place in _Place.values.take(6)) item(place),
+                    for (final _Place place in _Place.values.take(9))
+                      if (vertical || place != _Place.vertical) item(place),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: ZSpace.sm, vertical: ZSpace.xs),
                       child: Divider(height: 1, color: c.border),
@@ -360,14 +374,15 @@ class _SidebarItem extends StatelessWidget {
   }
 }
 
-class _CompactRail extends StatelessWidget {
+class _CompactRail extends ConsumerWidget {
   const _CompactRail({required this.current, required this.onSelect});
 
   final _Place current;
   final ValueChanged<_Place> onSelect;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool vertical = ref.watch(settingsControllerProvider.select((AppSettings s) => s.vertical));
     final AppStrings strings = context.strings;
     return SizedBox(
       width: ZLayout.railWidth,
@@ -380,7 +395,8 @@ class _CompactRail extends StatelessWidget {
               padding: EdgeInsets.only(bottom: ZSpace.md),
               child: Center(child: ZMark(size: 34)),
             ),
-            for (final _Place place in _Place.values.take(7))
+            for (final _Place place in _Place.values.take(10))
+              if (vertical || place != _Place.vertical)
               _RailItem(
                 destination: _destination(strings, place),
                 selected: current == place,

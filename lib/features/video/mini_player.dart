@@ -72,14 +72,17 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
   Widget build(BuildContext context) {
     final PlaybackController controller = ref.watch(playbackControllerProvider);
     final PlayQueue queue = ref.watch(playQueueProvider);
+    final GoRouter router = GoRouter.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge(<Listenable>[controller, queue]),
+      listenable: Listenable.merge(<Listenable>[controller, queue, router.routerDelegate]),
       builder: (BuildContext context, Widget? _) {
         final PlaybackSnapshot snapshot = controller.snapshot;
         final String? videoId = snapshot.videoId;
         if (videoId == null) return const SizedBox.shrink();
 
-        final String path = GoRouterState.of(context).uri.path;
+        // Not `GoRouterState.of`: while the menu leaves the screen, it is no
+        // longer under a page, and the player can still have news.
+        final String path = router.state.uri.path;
         if (path.startsWith('/watch/')) return const SizedBox.shrink();
 
         final double screenWidth = MediaQuery.sizeOf(context).width;

@@ -382,6 +382,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
           ),
         ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: ActionChip(
+                avatar: Icon(Icons.format_quote_rounded, size: 16, color: c.accentStrong),
+                label: Text(context.strings.phraseSearch),
+                onPressed: () => context.push('/phrases'),
+              ),
+            ),
+          ),
+        ),
         if (!state.hasSearched)
           ..._discovery(context, ref)
         else

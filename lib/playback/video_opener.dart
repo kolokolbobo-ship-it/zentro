@@ -18,21 +18,21 @@ class VideoOpener {
 
   /// Returns once the player has the video, not once it has loaded.
   /// [wanted] is asked again after every wait: the page may be gone by then.
-  Future<void> open(String videoId, {bool? play, bool Function()? wanted}) async {
+  Future<void> open(String videoId, {bool? play, bool Function()? wanted, Duration? startAt}) async {
     final int turn = ++_last;
     bool stale() => turn != _last || !(wanted?.call() ?? true);
-    final Duration startAt = await _library.resumePosition(videoId) ?? Duration.zero;
+    final Duration from = startAt ?? await _library.resumePosition(videoId) ?? Duration.zero;
     if (stale()) return;
     for (final DownloadRecord record in await _downloads.completedForVideo(videoId)) {
       if (stale()) return;
       if (!await File(record.videoPath).exists()) continue;
       if (stale()) return;
       unawaited(
-        _player.loadLocalFile(videoId, record.videoPath, audioPath: record.audioPath, startAt: startAt, play: play),
+        _player.loadLocalFile(videoId, record.videoPath, audioPath: record.audioPath, startAt: from, play: play),
       );
       return;
     }
     if (stale()) return;
-    unawaited(_player.load(videoId, startAt: startAt, play: play));
+    unawaited(_player.load(videoId, startAt: from, play: play));
   }
 }

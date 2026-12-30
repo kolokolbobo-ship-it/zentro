@@ -9,6 +9,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/formatters.dart';
 import '../../data/library_import/import_control.dart';
 import '../../data/library_import/library_importer.dart';
+import '../../data/youtube_account/browser_session.dart';
 import '../../data/youtube_account/youtube_session.dart';
 import '../../data/youtube_account/youtube_transfer.dart';
 import '../../design/tokens.dart';
@@ -73,9 +74,40 @@ class _YouTubeTransferScreenState extends ConsumerState<YouTubeTransferScreen> {
     }
   }
 
-  Future<void> _connect() => _run(() async {
+  Future<void> _connect() async {
+    final List<SystemBrowser> browsers = _transfer.browsers;
+    SystemBrowser? browser = browsers.firstOrNull;
+    if (browsers.length > 1) {
+      browser = await _choose(browsers);
+      if (browser == null || !mounted) return;
+    }
+    await _signIn(browser);
+  }
+
+  Future<SystemBrowser?> _choose(List<SystemBrowser> browsers) => showDialog<SystemBrowser>(
+    context: context,
+    builder: (BuildContext context) => SimpleDialog(
+      title: Text(context.strings.browserChoice),
+      children: <Widget>[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, ZSpace.sm),
+          child: Text(context.strings.browserChoiceHint, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        for (final SystemBrowser b in browsers)
+          ListTile(
+            key: ValueKey<String>('browser-${b.id}'),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            leading: const Icon(Icons.public_rounded),
+            title: Text(b.name),
+            onTap: () => Navigator.pop(context, b),
+          ),
+      ],
+    ),
+  );
+
+  Future<void> _signIn(SystemBrowser? browser) => _run(() async {
     setState(() => _signingIn = true);
-    if (!await _transfer.connect(title: context.strings.ytrWindow) || !mounted) return;
+    if (!await _transfer.connect(title: context.strings.ytrWindow, browser: browser) || !mounted) return;
     setState(() => _signingIn = false);
     await _bring();
   });

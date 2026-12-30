@@ -169,3 +169,41 @@ async fn a_video_has_its_details() {
     assert!(video.view_count > Some(23_000_000) && video.like_count > Some(1000) && video.published_at.is_some_and(|t| t / 86_400 == 16_384));
     assert!(!video.channel_avatar_url.is_empty() && video.description.contains("Blender") && !video.tags.is_empty());
 }
+
+/// What Zentro calls vertical has to be so: upright and up to three minutes.
+#[tokio::test]
+#[ignore = "network"]
+async fn upright_videos_are_upright_and_short() {
+    let (_, youtube) = youtube();
+    let mut query = Search { text: "science".into(), kind: SearchKind::Vertical, region: "US".into(), ..Search::default() };
+    let first = youtube.search(&query).await.unwrap();
+    assert!(first.vertical.len() >= 15, "{}", first.vertical.len());
+    query.page = first.next.clone();
+    let second = youtube.search(&query).await.unwrap();
+    assert!(second.vertical.len() >= 10 && second.vertical[0].id != first.vertical[0].id);
+    let channel = youtube.channel_vertical(BEAST, None).await.unwrap();
+    assert!(channel.vertical.len() >= 20 && channel.vertical[0].channel_id == BEAST && channel.next.is_some());
+    let mut upright = 0;
+    let sample: Vec<_> = first.vertical.iter().step_by(3).chain(second.vertical.iter().step_by(5)).chain(channel.vertical.iter().step_by(16)).collect();
+    for video in &sample {
+        let start = Instant::now();
+        let info = youtube.resolve(&video.id).await.unwrap();
+        let picture = &info.video[0];
+        println!("{} {}x{} {} s, {:?}", video.id, picture.width, picture.height, info.duration_ms / 1000, start.elapsed());
+        assert!(info.duration_ms <= 181_000);
+        upright += usize::from(picture.height > picture.width);
+    }
+    println!("{upright} of {} are upright", sample.len());
+    assert!(upright * 10 >= sample.len() * 8);
+}
+
+#[tokio::test]
+#[ignore = "network"]
+async fn comments_come_page_by_page() {
+    let (_, youtube) = youtube();
+    let first = youtube.comments(BUNNY, None).await.unwrap();
+    assert!(first.comments.len() >= 10 && first.comments.iter().all(|c| !c.text.is_empty()) && first.comments.iter().any(|c| c.author.starts_with('@')));
+    assert!(first.comments.iter().any(|c| c.likes.is_some()) && first.comments.iter().any(|c| c.published_at.is_some()));
+    let second = youtube.comments(BUNNY, first.next.as_deref()).await.unwrap();
+    assert!(second.comments.len() >= 10 && second.comments[0].id != first.comments[0].id);
+}

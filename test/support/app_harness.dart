@@ -17,6 +17,7 @@ import 'package:zentro/core/cancellation.dart';
 import 'package:zentro/core/constants.dart';
 import 'package:zentro/data/local/app_database.dart';
 import 'package:zentro/data/repositories/settings_repository.dart';
+import 'package:zentro/data/phrases/phrase_store.dart';
 import 'package:zentro/data/settings/app_settings.dart';
 import 'package:zentro/data/youtube/data_source.dart';
 import 'package:zentro/data/youtube/models.dart';
@@ -24,6 +25,7 @@ import 'package:zentro/playback/playback_models.dart';
 import 'package:zentro/playback/player_controller.dart';
 import 'package:zentro/playback/sources/source_utils.dart';
 
+import 'fake_vertical.dart';
 import 'fake_youtube.dart';
 
 /// A catalog without a network. Titles are long on purpose.
@@ -123,6 +125,12 @@ class FakePlayback extends ChangeNotifier implements PlaybackController {
 
   @override
   void markMetadataReceived() {}
+
+  @override
+  bool get wantsToPlay => false;
+
+  @override
+  Future<void> pause() async {}
 
   @override
   PlaybackSnapshot get snapshot => const PlaybackSnapshot(
@@ -259,6 +267,10 @@ class AppHarness {
             playbackControllerProvider.overrideWithValue(FakePlayback()),
             // Without one there is no offer after the welcome either.
             youTubeSessionProvider.overrideWithValue(FakeYouTube(available: false)),
+            ...FakeVertical().overrides,
+            phraseStoreProvider.overrideWithValue(
+              () => PhraseStore.open(path: inMemoryDatabasePath, factory: databaseFactoryFfiNoIsolate),
+            ),
             ...overrides,
           ],
           child: const ZentroApp(),
@@ -319,7 +331,7 @@ class AppHarness {
     dotAll: true,
   );
   static final RegExp _names = RegExp(
-    r'\b(Zentro|ZENTRO|YouTube|Music|Google|Shorts|LIVE|Zetti|Ctrl|GitHub|QR|Wi-Fi|PiP|English|Enter|Invidious|Piped|PeerTube|Full HD)\b',
+    r'\b(Zentro|Vertical|Linux|Firefox|Chromium|ZENTRO|YouTube|Music|Google|Shorts|LIVE|Zetti|Ctrl|GitHub|QR|Wi-Fi|PiP|English|Enter|Invidious|Piped|PeerTube|Full HD)\b',
   );
 
   void checkLanguage(String place) {

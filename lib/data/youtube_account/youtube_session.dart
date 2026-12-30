@@ -5,9 +5,11 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../local/app_folder.dart';
+import 'browser_session.dart';
 
 enum YouTubeSessionError {
-  /// This computer has no WebView2, the browser component of Windows.
+  /// This computer has no WebView2, the browser component of Windows, or on
+  /// Linux no browser that Zentro can use.
   noBrowser,
 
   /// Nobody is signed in, or Google ended the session.
@@ -28,24 +30,31 @@ class YouTubeSessionException implements Exception {
 }
 
 /// The person's own YouTube session, in a browser view of the system (WebView2
-/// on Windows, WebView on Android).
+/// on Windows, WebView on Android, an installed browser on Linux).
 ///
 /// The person signs in on Google's page. The cookies stay inside that browser
 /// view: Zentro neither reads nor stores nor sends them. It only asks the view
 /// to load a page of youtube.com and takes the answer.
 class YouTubeSession {
-  YouTubeSession([this._channel = const MethodChannel('app.zentro/youtube')]);
+  YouTubeSession([this._channel = const MethodChannel('app.zentro/youtube'), BrowserSession? browser])
+    : _browser = browser ?? (Platform.isLinux ? BrowserSession() : null);
 
   final MethodChannel _channel;
+  final BrowserSession? _browser;
   Future<void> _turn = Future<void>.value();
   Map<String, dynamic>? _page;
 
-  bool get available => Platform.isWindows || Platform.isAndroid;
+  bool get available => Platform.isWindows || Platform.isAndroid || browsers.isNotEmpty;
+
+  /// What the person can choose from. Empty where the system has a view of its
+  /// own, and there is nothing to choose.
+  List<SystemBrowser> get browsers => _browser?.installed() ?? const <SystemBrowser>[];
 
   static const Duration _timeout = Duration(seconds: 30);
 
   Future<T?> _native<T>(String method, [Map<String, Object?> arguments = const <String, Object?>{}]) async {
     try {
+      if (_browser case final BrowserSession browser) return await browser.call(method, arguments) as T?;
       return await _channel.invokeMethod<T>(method, <String, Object?>{
         'folder': Platform.isWindows ? '${(await appDataFolder()).path}\\youtube' : '',
         ...arguments,
@@ -61,9 +70,9 @@ class YouTubeSession {
   }
 
   /// Opens Google's sign-in page. False when the person closed it.
-  Future<bool> signIn({required String title}) async {
+  Future<bool> signIn({required String title, SystemBrowser? browser}) async {
     _page = null;
-    return await _native<bool>('signIn', <String, Object?>{'title': title}) ?? false;
+    return await _native<bool>('signIn', <String, Object?>{'title': title, 'browser': ?browser?.id}) ?? false;
   }
 
   /// Forgets the session, the cookies and everything else the view kept.

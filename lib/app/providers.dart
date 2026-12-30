@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/backup/backup_service.dart';
 import '../data/local/app_database.dart';
+import '../data/local/daos/download_dao.dart';
+import '../data/phrases/phrase_library.dart';
+import '../data/phrases/phrase_store.dart';
 import '../data/repositories/catalog_repository.dart';
 import '../data/repositories/library_repository.dart';
 import '../data/repositories/settings_repository.dart';
@@ -112,6 +116,35 @@ final Provider<SourceManager> sourceManagerProvider = Provider<SourceManager>(
   (Ref ref) => SourceManager()..disabled = disabledSources(ref.read(initialSettingsProvider)),
 );
 
+/// The same sources for work in the background. A manager gives up a video as
+/// soon as another is asked for, so the player has one to itself.
+final Provider<SourceManager> quietSourcesProvider = Provider<SourceManager>((Ref ref) {
+  final SourceManager sources = SourceManager()..disabled = disabledSources(ref.read(settingsControllerProvider));
+  ref.listen<bool>(
+    settingsControllerProvider.select((AppSettings s) => s.usePiped),
+    (_, _) => sources.disabled = disabledSources(ref.read(settingsControllerProvider)),
+  );
+  return sources;
+});
+
+/// Where the subtitles are kept; tests keep them in memory.
+final Provider<Future<PhraseStore> Function()> phraseStoreProvider = Provider<Future<PhraseStore> Function()>(
+  (Ref ref) => PhraseStore.open,
+);
+
+final Provider<PhraseLibrary> phraseLibraryProvider = Provider<PhraseLibrary>((Ref ref) {
+  final PhraseLibrary phrases = PhraseLibrary(
+    open: ref.watch(phraseStoreProvider),
+    library: ref.watch(libraryRepositoryProvider),
+    downloads: ref.watch(databaseProvider).downloads,
+    player: ref.watch(playbackControllerProvider),
+    settings: () => ref.read(settingsControllerProvider),
+    sources: SourceManager()..disabled = disabledSources(ref.read(settingsControllerProvider)),
+  );
+  ref.onDispose(phrases.dispose);
+  return phrases;
+});
+
 Set<String> disabledSources(AppSettings settings) => settings.usePiped ? const <String>{} : const <String>{'piped'};
 
 /// Tells the engine what the settings say about its sources.
@@ -204,6 +237,12 @@ final Provider<PlayQueue> playQueueProvider = Provider<PlayQueue>((Ref ref) {
       }
     },
     isOnline: () => ref.read(isOnlineProvider),
+    isHere: (String id) async {
+      for (final DownloadRecord r in await ref.read(databaseProvider).downloads.completedForVideo(id)) {
+        if (await File(r.videoPath).exists()) return true;
+      }
+      return false;
+    },
   );
   activeAudioHandler?.queue = queue;
   ref.onDispose(() {
@@ -269,6 +308,13 @@ class SettingsController extends StateNotifier<AppSettings> {
   Future<bool> setBestQualityAtStart(bool value) => update(state.copyWith(bestQualityAtStart: value));
   Future<bool> setPreload(bool value) => update(state.copyWith(preload: value));
   Future<bool> setDefaultSpeed(double value) => update(state.copyWith(defaultSpeed: value));
+  Future<bool> setTunnel(bool value) => update(state.copyWith(tunnel: value));
+  Future<bool> setTunnelOnMobile(bool value) => update(state.copyWith(tunnelOnMobile: value));
+  Future<bool> setTunnelLimit(int megabytes) => update(state.copyWith(tunnelLimitMb: megabytes));
+  Future<bool> setKeepCaptions(bool value) => update(state.copyWith(keepCaptions: value));
+  Future<bool> setVertical(bool value) => update(state.copyWith(vertical: value));
+  Future<bool> setVerticalAheadOnMobile(bool value) => update(state.copyWith(verticalAheadOnMobile: value));
+  Future<bool> setVerticalReminder(int minutes) => update(state.copyWith(verticalReminderMinutes: minutes));
   Future<bool> setUsePiped(bool value) => update(state.copyWith(usePiped: value));
   Future<bool> setInvidiousServers(List<String> value) => update(state.copyWith(invidiousServers: value));
   Future<bool> resetRecommendationProfile() =>

@@ -111,7 +111,9 @@ class _DownloadRow extends StatelessWidget {
     final File? thumbFile = record.thumbPath == null ? null : File(record.thumbPath!);
     final bool hasThumb = thumbFile != null && thumbFile.existsSync();
     final String statusText = switch (record.status) {
-      'completed' => '${record.qualityLabel} · ${formatBytes(strings, record.sizeBytes)}',
+      'completed' =>
+        '${record.qualityLabel} · ${formatBytes(strings, record.sizeBytes)}'
+            '${manager.early.contains(record.videoId) ? ' · ${strings.savedAhead}' : ''}',
       'downloading' =>
         '${record.qualityLabel} · ${record.totalBytes == null ? percent : strings.progressOf(percent, formatBytes(strings, record.totalBytes!))}',
       'queued' => '${record.qualityLabel} · ${strings.queued}',

@@ -130,10 +130,30 @@ pub struct PlaylistItem {
     pub item_count: Option<u64>,
 }
 
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommentItem {
+    pub id: String,
+    pub text: String,
+    pub author: String,
+    pub author_avatar_url: String,
+    /// As the platform writes it, such as `2.8K`.
+    pub likes: Option<u64>,
+    pub published_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Comments {
+    pub comments: Vec<CommentItem>,
+    pub next: Option<String>,
+}
+
 /// One page of a list; [`next`] asks for the one after it.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Page {
     pub videos: Vec<VideoItem>,
+    /// Upright videos of up to three minutes. Never among the others.
+    pub vertical: Vec<VideoItem>,
     pub channels: Vec<ChannelItem>,
     pub playlists: Vec<PlaylistItem>,
     pub next: Option<String>,
@@ -145,6 +165,8 @@ pub enum SearchKind {
     Videos,
     Channels,
     Playlists,
+    /// Upright videos of up to three minutes.
+    Vertical,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

@@ -45,6 +45,7 @@ fn search(question: &Value) -> Search {
         kind: match text(question, "kind") {
             "channels" => SearchKind::Channels,
             "playlists" => SearchKind::Playlists,
+            "vertical" => SearchKind::Vertical,
             _ => SearchKind::Videos,
         },
         sort: match text(question, "sort") {
@@ -122,6 +123,8 @@ impl Engine {
                     "video" => answer(provider.video(id).await?),
                     "channel" => answer(provider.channel(id).await?),
                     "channelVideos" => answer(provider.channel_videos(id, question["popular"].as_bool() == Some(true), page).await?),
+                    "channelVertical" => answer(provider.channel_vertical(id, page).await?),
+                    "comments" => answer(provider.comments(id, page).await?),
                     "channelPlaylists" => answer(provider.channel_playlists(id, page).await?),
                     "playlist" => answer(provider.playlist(id).await?),
                     "playlistVideos" => answer(provider.playlist_videos(id, page).await?),

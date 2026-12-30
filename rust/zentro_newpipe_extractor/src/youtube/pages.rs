@@ -12,6 +12,7 @@ use crate::model::{ChannelItem, PlaylistItem, Search, SearchDate, SearchDuration
 
 pub const VIDEOS_TAB: &str = "EgZ2aWRlb3PyBgQKAjoA";
 pub const PLAYLISTS_TAB: &str = "EglwbGF5bGlzdHPyBgQKAkIA";
+pub const VERTICAL_TAB: &str = "EgZzaG9ydHPyBgUKA5oBAA%3D%3D";
 
 /// The `params` of a search: a protobuf message with the order in field 1 and
 /// the filters (date, kind, duration) in field 2, in URL-safe base64.
@@ -28,6 +29,7 @@ pub fn search_filter(query: &Search) -> String {
         SearchKind::Videos => 1,
         SearchKind::Channels => 2,
         SearchKind::Playlists => 3,
+        SearchKind::Vertical => 9,
     });
     put(3, match query.duration {
         SearchDuration::Short if videos => 1,
@@ -191,6 +193,7 @@ mod tests {
         assert_eq!(with(SearchKind::Videos, SearchSort::Relevance, SearchDate::Any, SearchDuration::Any), "EgIQAQ%3D%3D");
         assert_eq!(with(SearchKind::Channels, SearchSort::Relevance, SearchDate::Year, SearchDuration::Long), "EgIQAg%3D%3D");
         assert_eq!(with(SearchKind::Playlists, SearchSort::Relevance, SearchDate::Any, SearchDuration::Any), "EgIQAw%3D%3D");
+        assert_eq!(with(SearchKind::Vertical, SearchSort::Relevance, SearchDate::Any, SearchDuration::Any), "EgIQCQ%3D%3D");
         // Sorted by date, this week, longer than 20 minutes.
         assert_eq!(with(SearchKind::Videos, SearchSort::Date, SearchDate::Week, SearchDuration::Long), "CAISBggDEAEYAg%3D%3D");
     }

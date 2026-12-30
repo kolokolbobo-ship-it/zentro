@@ -7,7 +7,7 @@
 <p align="center"><b>Смотри видео. Ничего лишнего.</b></p>
 
 <p align="center">
-  Локальный клиент для видео на Windows и Android — без аккаунта, без API-ключа и квоты,
+  Локальный клиент для видео на Windows, Android и Arch Linux — без аккаунта, без API-ключа и квоты,
   с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.
 </p>
 
@@ -17,6 +17,7 @@
   <a href="https://github.com/kolokolbobo-ship-it/zentro/releases/latest"><img src="https://img.shields.io/github/downloads/kolokolbobo-ship-it/zentro/total?style=for-the-badge&color=8b7cff" alt="Загрузки"></a>
   <img src="https://img.shields.io/badge/Windows-10%2F11_x64-3a3f52?style=for-the-badge" alt="Windows 10/11 x64">
   <img src="https://img.shields.io/badge/Android-10%2B-3a3f52?style=for-the-badge" alt="Android 10+">
+  <img src="https://img.shields.io/badge/Arch_Linux-x64-3a3f52?style=for-the-badge" alt="Arch Linux x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-3a3f52?style=for-the-badge" alt="GPL-3.0"></a>
 </p>
 
@@ -41,7 +42,8 @@
 
 # Zentro
 
-A quiet, local-first client for YouTube and PeerTube on **Windows 10/11 x64** and **Android 10+**.
+A quiet, local-first client for YouTube and PeerTube on **Windows 10/11 x64**, **Android 10+** and
+**Arch Linux x64** (and systems built on it, such as EndeavourOS).
 
 Zentro uses a custom **MediaKit/libmpv** player for playback. Metadata and
 search come from Zentro's own source engine, written in Rust: it asks YouTube
@@ -63,6 +65,7 @@ want them, stay on the device too.
 
 - 🪟 **Windows:** [установщик `Zentro-*-windows-setup.exe`](https://github.com/kolokolbobo-ship-it/zentro/releases/latest) · [портативный ZIP](https://github.com/kolokolbobo-ship-it/zentro/releases/latest)
 - 📱 **Android:** [APK](https://github.com/kolokolbobo-ship-it/zentro/releases/latest)
+- 🐧 **Arch Linux:** [пакет `zentro-bin-*.pkg.tar.zst`](https://github.com/kolokolbobo-ship-it/zentro/releases/latest) (`sudo pacman -U`) · архив `Zentro-*-linux-x64.tar.gz`
 
 ## What the app does
 
@@ -71,6 +74,20 @@ want them, stay on the device too.
   (history, likes, subscriptions, searches and an optional YouTube import),
   with interest management and reset in Settings
 - Search for videos, channels and playlists
+- **Overview**: topics and channels you do not watch yet, each with the reason why it
+  is shown
+- **Zentro Vertical**: a feed of upright videos of up to three minutes, turned by a
+  swipe, the wheel or the arrow keys. Nothing counts your time; it can remind you to
+  take a break, and it can be turned off completely
+- **For the road**: say how long you travel, and get videos for that time to the
+  minute, at the speed you watch
+- **Tunnel** (off by default): downloads the next videos of the queue ahead, over Wi-Fi
+  only unless you allow more, and deletes them once watched. Without a connection the
+  queue goes on with what is on the device
+- **Search by phrase**: finds the second at which words are said, in the open video or
+  in everything you watched and saved. The subtitles stay on the device
+- Play queue, speed for each channel, sleep timer, collections with sorting and
+  downloading all at once
 - Channel pages (uploads, popular, playlists), subscriptions
 - Watch page with animated persistent Like, share via Zentro links
   (`<site>/share/<id>` / `zentro://watch/<id>`) with QR, copy link, and
@@ -91,8 +108,7 @@ want them, stay on the device too.
 - Interface in 13 languages, switched without a restart
 - Adaptive UI: desktop sidebar, tablet rail, phone bottom navigation
 
-There is no Shorts tab/feed, no favorites/watch-later UI, and no
-"open on YouTube" actions.
+There are no "open on YouTube" actions.
 
 ## Using a release build
 
@@ -100,6 +116,8 @@ No Google Cloud project or API key is needed.
 
 - **Windows:** run `zentro.exe` from the release folder.
 - **Android:** install `app-release.apk`. Android 10 (API 29) or newer.
+- **Arch Linux:** `sudo pacman -U zentro-bin-*.pkg.tar.zst`, or unpack the archive and run
+  `zentro/zentro`; that needs `gtk3`, `mpv` and `gst-plugins-base-libs`.
 
 ## Building from source
 
@@ -109,6 +127,7 @@ No Google Cloud project or API key is needed.
 - Windows: Visual Studio 2022/2026 with the Desktop development with C++
   workload, Windows 10/11 SDK, CMake, NuGet
 - Android: JDK 21, Android SDK 35+, build-tools
+- Arch Linux: `sudo pacman -S --needed base-devel clang cmake ninja gtk3 mpv gst-plugins-base-libs`
 - Rust through [rustup](https://rustup.rs), for the source engine. Flutter
   builds it by itself; add what you build for once:
   `rustup toolchain install stable-x86_64-pc-windows-msvc` on Windows, and for Android
@@ -133,6 +152,7 @@ Equivalent Flutter commands:
 ```powershell
 flutter build windows --release
 flutter build apk --release
+flutter build linux --release   # then ./tool/package_linux.sh
 ```
 
 ### Android signing
@@ -160,10 +180,13 @@ lib/
     youtube/    models, YouTubeDataSource interface,
                 engine_data_source (Rust), fallback_data_source,
                 piped_invidious_data_source (Piped/Invidious/innertube browse)
-    local/      SQLite schema (v6), DAOs (videos, channels, library, cache,
+    local/      SQLite schema (v7), DAOs (videos, channels, library, cache,
                 settings, downloads, likes, interests)
-    recommendations/  on-device interest profile + ranking engine
-    downloads/  offline download queue (pause/resume, storage accounting)
+    recommendations/  on-device interest profile + ranking engine, Overview
+    vertical/   the feed of upright videos
+    trip/       videos for a given time
+    phrases/    subtitles in a database of their own, full-text search
+    downloads/  offline download queue (pause/resume, storage accounting), Tunnel
     repositories/  catalog and library use cases
     backup/     JSON export/import
     profile/    nickname and picture; brings libraries of former accounts together

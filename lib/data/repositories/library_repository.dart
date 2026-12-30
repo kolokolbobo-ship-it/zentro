@@ -63,7 +63,25 @@ class LibraryRepository {
       _write(_library.clearDismissed());
   Future<int> dismissedCount() => _library.dismissedCount();
   Future<void> clearRecommendationControls() =>
-      _write(_library.clearRecommendationControls());
+      _write(_library.clearRecommendationControls().then((_) => _interests.clearAnswers()));
+
+  /// "More like this" or "not interested" about a video of the overview.
+  /// Returns what takes the answer back.
+  Future<Future<void> Function()> answerOverview(Video video, String? topic, {required bool more}) async {
+    final double change = more ? 1 : -1;
+    final double? ofTopic = topic == null ? null : await _interests.answer(InterestKind.topic, topic, '', change);
+    final double? ofChannel = video.channelId.isEmpty
+        ? null
+        : await _interests.answer(InterestKind.channel, video.channelId, video.channelTitle, change);
+    if (!more) await _library.dismissVideo(video.id);
+    return () async {
+      if (ofTopic != null) await _interests.setAnswer(InterestKind.topic, topic!, '', ofTopic);
+      if (ofChannel != null) {
+        await _interests.setAnswer(InterestKind.channel, video.channelId, video.channelTitle, ofChannel);
+      }
+      if (!more) await _library.undismissVideo(video.id);
+    };
+  }
 
   Future<bool> isSubscribed(String channelId) => _library.isSubscribed(channelId);
   Future<void> subscribe(Channel channel) =>

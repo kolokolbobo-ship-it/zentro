@@ -102,6 +102,18 @@ class ScriptedPlayer extends ChangeNotifier implements PlaybackController {
     calls.add('fade ${fade.toStringAsFixed(2)}');
   }
 
+  bool muted = false;
+  bool disposed = false;
+
+  @override
+  Future<void> setMuted(bool muted) async => this.muted = muted;
+
+  @override
+  void dispose() {
+    disposed = true;
+    super.dispose();
+  }
+
   @override
   Future<void> pause() async {
     calls.add('pause');
@@ -126,7 +138,7 @@ class ScriptedPlayer extends ChangeNotifier implements PlaybackController {
     duration: duration,
     buffered: Duration.zero,
     volume: 100,
-    muted: false,
+    muted: muted,
     rate: rate,
     boosted: boosted,
     isLive: live,

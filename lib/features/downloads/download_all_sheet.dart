@@ -21,6 +21,7 @@ Future<void> showDownloadAllSheet({
   final AppStrings strings = context.strings;
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   await manager.init();
+  await manager.keep(videos);
   final List<Video> missing = manager.missing(videos);
   if (!context.mounted) return;
   if (missing.isEmpty) {

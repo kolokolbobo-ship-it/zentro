@@ -23,6 +23,13 @@ class AppSettings {
     this.usePiped = false,
     this.defaultSpeed = 1,
     this.invidiousServers = const <String>[],
+    this.vertical = true,
+    this.verticalAheadOnMobile = false,
+    this.verticalReminderMinutes = 0,
+    this.tunnel = false,
+    this.tunnelOnMobile = false,
+    this.tunnelLimitMb = 1000,
+    this.keepCaptions = true,
   });
 
   final ThemePreference theme;
@@ -71,6 +78,23 @@ class AppSettings {
   /// Addresses of Invidious servers; empty for those Zentro knows.
   final List<String> invidiousServers;
 
+  /// Whether the vertical feed is there at all.
+  final bool vertical;
+
+  /// Load its next video ahead on a mobile connection too.
+  final bool verticalAheadOnMobile;
+
+  /// Suggest a break after so long in it. 0 is never.
+  final int verticalReminderMinutes;
+
+  /// Download the next videos of the queue ahead.
+  final bool tunnel;
+  final bool tunnelOnMobile;
+  final int tunnelLimitMb;
+
+  /// Keep the subtitles of watched videos for the search by phrase.
+  final bool keepCaptions;
+
   AppSettings copyWith({
     ThemePreference? theme,
     String? regionCode,
@@ -88,6 +112,13 @@ class AppSettings {
     bool? usePiped,
     double? defaultSpeed,
     List<String>? invidiousServers,
+    bool? vertical,
+    bool? verticalAheadOnMobile,
+    int? verticalReminderMinutes,
+    bool? tunnel,
+    bool? tunnelOnMobile,
+    int? tunnelLimitMb,
+    bool? keepCaptions,
   }) {
     return AppSettings(
       theme: theme ?? this.theme,
@@ -106,6 +137,13 @@ class AppSettings {
       usePiped: usePiped ?? this.usePiped,
       defaultSpeed: defaultSpeed ?? this.defaultSpeed,
       invidiousServers: invidiousServers ?? this.invidiousServers,
+      vertical: vertical ?? this.vertical,
+      verticalAheadOnMobile: verticalAheadOnMobile ?? this.verticalAheadOnMobile,
+      verticalReminderMinutes: verticalReminderMinutes ?? this.verticalReminderMinutes,
+      tunnel: tunnel ?? this.tunnel,
+      tunnelOnMobile: tunnelOnMobile ?? this.tunnelOnMobile,
+      tunnelLimitMb: tunnelLimitMb ?? this.tunnelLimitMb,
+      keepCaptions: keepCaptions ?? this.keepCaptions,
     );
   }
 }

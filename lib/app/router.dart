@@ -10,11 +10,15 @@ import '../core/share_links.dart';
 import '../features/library/library_screen.dart';
 import '../features/library/local_playlist_screen.dart';
 import '../features/library/playlist_screen.dart';
+import '../features/overview/overview_screen.dart';
 import '../features/profile/welcome_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/settings/interests_screen.dart';
 import '../features/transfer/youtube_transfer_screen.dart';
+import '../features/phrases/phrase_widgets.dart';
+import '../features/trip/trip_screen.dart';
+import '../features/vertical/vertical_screen.dart';
 import '../features/video/video_screen.dart';
 import 'profile_controller.dart';
 import 'shell.dart';
@@ -74,6 +78,14 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
               ),
             ],
           ),
+          StatefulShellBranch(
+            routes: <RouteBase>[
+              GoRoute(
+                path: '/overview',
+                builder: (BuildContext context, GoRouterState state) => const OverviewScreen(),
+              ),
+            ],
+          ),
         ],
       ),
       GoRoute(
@@ -113,6 +125,18 @@ final Provider<GoRouter> routerProvider = Provider<GoRouter>((Ref ref) {
         path: '/welcome',
         pageBuilder: (BuildContext context, GoRouterState state) =>
             const NoTransitionPage<void>(child: WelcomeScreen()),
+      ),
+      GoRoute(
+        path: '/trip',
+        builder: (BuildContext context, GoRouterState state) => const TripScreen(),
+      ),
+      GoRoute(
+        path: '/phrases',
+        builder: (BuildContext context, GoRouterState state) => const PhrasesScreen(),
+      ),
+      GoRoute(
+        path: '/vertical',
+        builder: (BuildContext context, GoRouterState state) => const VerticalScreen(),
       ),
       GoRoute(
         path: '/interests',

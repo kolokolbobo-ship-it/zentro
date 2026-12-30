@@ -36,11 +36,13 @@ class _StorageInfo {
   const _StorageInfo({
     required this.databaseBytes,
     required this.cacheEntries,
+    required this.captionBytes,
     required this.stats,
   });
 
   final int databaseBytes;
   final int cacheEntries;
+  final int captionBytes;
   final LibraryStats stats;
 }
 
@@ -50,7 +52,8 @@ final _storageInfoProvider = FutureProvider.autoDispose<_StorageInfo>((Ref ref) 
   final int bytes = await database.fileSizeBytes();
   final int entries = await database.cache.entryCount();
   final LibraryStats stats = await ref.watch(libraryRepositoryProvider).stats();
-  return _StorageInfo(databaseBytes: bytes, cacheEntries: entries, stats: stats);
+  final int captions = await (await ref.watch(phraseLibraryProvider).store).sizeBytes();
+  return _StorageInfo(databaseBytes: bytes, cacheEntries: entries, captionBytes: captions, stats: stats);
 });
 
 /// Set by the menu to show what is known about the app.
@@ -441,6 +444,96 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       ],
                     ),
                     _SettingsSection(
+                      title: context.strings.tunnel,
+                      icon: Icons.download_for_offline_outlined,
+                      children: <Widget>[
+                        SwitchListTile.adaptive(
+                          key: const ValueKey<String>('tunnel-on'),
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.tunnel,
+                          onChanged: (bool value) => _apply(
+                            () => ref.read(settingsControllerProvider.notifier).setTunnel(value),
+                          ),
+                          title: Text(context.strings.tunnel),
+                          subtitle: Text(context.strings.tunnelHint),
+                        ),
+                        if (settings.tunnel) ...<Widget>[
+                          if (isAndroid) ...<Widget>[
+                            Divider(height: ZSpace.lg, color: c.border),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: settings.tunnelOnMobile,
+                              onChanged: (bool value) => _apply(
+                                () => ref.read(settingsControllerProvider.notifier).setTunnelOnMobile(value),
+                              ),
+                              title: Text(context.strings.tunnelMobile),
+                              subtitle: Text(context.strings.tunnelMobileHint),
+                            ),
+                          ],
+                          Divider(height: ZSpace.lg, color: c.border),
+                          _SettingRow(
+                            title: context.strings.tunnelLimit,
+                            control: _CodePicker(
+                              value: '${settings.tunnelLimitMb}',
+                              entries: <String, String>{
+                                for (final int mb in const <int>[500, 1000, 2000, 5000, 10000])
+                                  '$mb': formatBytes(context.strings, mb * 1024 * 1024),
+                              },
+                              onChanged: (String mb) => _apply(
+                                () => ref.read(settingsControllerProvider.notifier).setTunnelLimit(int.parse(mb)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    _SettingsSection(
+                      title: 'Vertical',
+                      subtitle: context.strings.verticalHint,
+                      icon: Icons.smartphone_outlined,
+                      children: <Widget>[
+                        SwitchListTile.adaptive(
+                          key: const ValueKey<String>('vertical-on'),
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.vertical,
+                          onChanged: (bool value) => _apply(
+                            () => ref.read(settingsControllerProvider.notifier).setVertical(value),
+                          ),
+                          title: const Text('Vertical'),
+                          subtitle: Text(context.strings.verticalSettingHint),
+                        ),
+                        if (settings.vertical) ...<Widget>[
+                          if (isAndroid) ...<Widget>[
+                            Divider(height: ZSpace.lg, color: c.border),
+                            SwitchListTile.adaptive(
+                              contentPadding: EdgeInsets.zero,
+                              value: settings.verticalAheadOnMobile,
+                              onChanged: (bool value) => _apply(
+                                () => ref.read(settingsControllerProvider.notifier).setVerticalAheadOnMobile(value),
+                              ),
+                              title: Text(context.strings.verticalMobile),
+                              subtitle: Text(context.strings.verticalMobileHint),
+                            ),
+                          ],
+                          Divider(height: ZSpace.lg, color: c.border),
+                          _SettingRow(
+                            title: context.strings.verticalReminder,
+                            description: context.strings.verticalReminderHint,
+                            control: _CodePicker(
+                              value: '${settings.verticalReminderMinutes}',
+                              entries: <String, String>{
+                                '0': context.strings.never,
+                                for (final int m in const <int>[10, 20, 30, 45, 60]) '$m': context.strings.minutesShort(m),
+                              },
+                              onChanged: (String m) => _apply(
+                                () => ref.read(settingsControllerProvider.notifier).setVerticalReminder(int.parse(m)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    _SettingsSection(
                       title: context.strings.sources,
                       subtitle: context.strings.sourcesHint,
                       icon: Icons.hub_outlined,
@@ -489,6 +582,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                           title: Text(context.strings.recordHistory),
                           subtitle: Text(context.strings.recordHistoryHint),
+                        ),
+                        Divider(height: ZSpace.lg, color: c.border),
+                        SwitchListTile.adaptive(
+                          contentPadding: EdgeInsets.zero,
+                          value: settings.keepCaptions,
+                          onChanged: (bool value) => _apply(
+                            () => ref.read(settingsControllerProvider.notifier).setKeepCaptions(value),
+                          ),
+                          title: Text(context.strings.keepCaptions),
+                          subtitle: Text(context.strings.keepCaptionsHint),
                         ),
                         Divider(height: ZSpace.lg, color: c.border),
                         SwitchListTile.adaptive(
@@ -576,6 +679,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                     label: context.strings.statDatabase,
                                     value: formatBytes(context.strings, value.databaseBytes),
                                   ),
+                                  _Stat(
+                                    label: context.strings.captionsSize,
+                                    value: formatBytes(context.strings, value.captionBytes),
+                                  ),
                                   _Stat(label: context.strings.statCached, value: context.strings.number(value.cacheEntries)),
                                   _Stat(label: context.strings.likes, value: context.strings.number(value.stats.likes)),
                                   _Stat(label: context.strings.history, value: context.strings.number(value.stats.history)),
@@ -612,6 +719,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               onPressed: _clearCache,
                               icon: const Icon(Icons.cleaning_services_outlined, size: 17),
                               label: Text(context.strings.clearCache),
+                            ),
+                            OutlinedButton.icon(
+                              key: const ValueKey<String>('captions-clear'),
+                              onPressed: () async {
+                                await ref.read(phraseLibraryProvider).clear();
+                                ref.invalidate(_storageInfoProvider);
+                              },
+                              icon: const Icon(Icons.subtitles_off_outlined, size: 17),
+                              label: Text(context.strings.captionsClear),
                             ),
                           ],
                         ),

@@ -10,6 +10,7 @@ import 'package:zentro/data/local/app_database.dart';
 import 'package:zentro/data/profile/local_profiles.dart';
 import 'package:zentro/data/settings/app_settings.dart';
 import 'package:zentro/data/youtube/models.dart';
+import 'package:zentro/playback/player_view.dart';
 
 import 'app_harness.dart';
 
@@ -17,6 +18,9 @@ import 'app_harness.dart';
 /// sizes, and with large text, and fails on any overflow or exception.
 void tourScreens(String name, Size size, {double scale = 1}) {
   setUpAll(AppHarness.loadFonts);
+  // The players of the vertical feed have no engine here.
+  setUp(() => PlayerView.testPicture = const SizedBox.expand());
+  tearDown(() => PlayerView.testPicture = null);
 
   Future<void> fill(AppDatabase db) async {
     for (int i = 0; i < 4; i++) {
@@ -92,6 +96,14 @@ void tourScreens(String name, Size size, {double scale = 1}) {
 
       try {
         await visit('home', '/home');
+        await visit('overview', '/overview');
+        await visit('vertical', '/vertical');
+        await visit('trip', '/trip');
+        place = 'trip made';
+        await app.tap(find.byKey(const ValueKey<String>('trip-make')));
+        await app.settle();
+        await app.shot('$name-$language-trip-made');
+        await visit('phrases', '/phrases');
         await visit('search', '/search');
         await tester.enterText(find.byType(TextField).first, 'cats');
         await tester.testTextInput.receiveAction(TextInputAction.search);

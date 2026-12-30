@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Zentro
+GenericName=Video client
+GenericName[ru]=Клиент для видео
+Comment=Watch videos, nothing extra
+Comment[ru]=Смотри видео. Ничего лишнего
+Exec=/opt/zentro/zentro %u
+Icon=app.zentro
+Terminal=false
+Categories=AudioVideo;Video;Player;
+MimeType=x-scheme-handler/zentro;
+StartupWMClass=app.zentro

@@ -28,6 +28,7 @@ import '../common/like_button.dart';
 import '../common/playlist_sheet.dart';
 import '../downloads/download_sheet.dart';
 import '../library/library_screen.dart';
+import '../phrases/phrase_widgets.dart';
 import 'playback_cards.dart';
 import 'queue_view.dart';
 
@@ -803,6 +804,12 @@ class _VideoDetails extends StatelessWidget {
               label: strings.copyLink,
               onTap: onCopy,
             ),
+            if (!video.isLive)
+              _ActionButton(
+                icon: Icons.manage_search_rounded,
+                label: strings.phraseInVideo,
+                onTap: () => showVideoPhrases(context),
+              ),
           ],
         ),
         const SizedBox(height: ZSpace.md),

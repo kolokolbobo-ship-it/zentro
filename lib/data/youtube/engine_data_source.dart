@@ -6,10 +6,11 @@ import '../../core/peertube_ids.dart';
 import '../../engine/zentro_engine.dart';
 import 'data_source.dart';
 import 'models.dart';
+import '../vertical/vertical_source.dart';
 
 /// Search, channels and playlists from Zentro's own engine (`rust/`): those of
 /// YouTube, and those of PeerTube for ids and searches that belong there.
-class EngineDataSource implements YouTubeDataSource {
+class EngineDataSource implements YouTubeDataSource, VerticalSource {
   const EngineDataSource();
 
   static const List<VideoCategory> topics = <VideoCategory>[
@@ -137,6 +138,34 @@ class EngineDataSource implements YouTubeDataSource {
     }
     return Page<Video>(items: mixed.values.toList(growable: false));
   }
+
+  @override
+  Future<Page<Video>> verticalSearch(String text, {required String regionCode, String? pageToken}) async => _page(
+    await _ask('search', 'youtube', <String, Object?>{'text': text, 'kind': 'vertical', 'region': regionCode, 'page': pageToken}, null),
+    'vertical',
+    _video,
+  );
+
+  @override
+  Future<Page<Video>> verticalOfChannel(String channelId, {String? pageToken}) async =>
+      _page(await _byId('channelVertical', channelId, null, <String, Object?>{'page': pageToken}), 'vertical', _video);
+
+  @override
+  Future<Page<Comment>> comments(String videoId, {String? pageToken}) async => _page(
+    await _byId('comments', videoId, null, <String, Object?>{'page': pageToken}),
+    'comments',
+    (Map<String, Object?> m) => Comment(
+      id: m['id']! as String,
+      text: m['text']! as String,
+      author: m['author']! as String,
+      avatarUrl: m['authorAvatarUrl']! as String,
+      likes: m['likes'] as int?,
+      publishedAt: switch (m['publishedAt']) {
+        final int seconds => DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
+        _ => null,
+      },
+    ),
+  );
 
   @override
   Future<List<VideoCategory>> categories({String regionCode = 'US', RequestCanceller? canceller}) async => topics;

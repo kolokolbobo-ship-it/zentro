@@ -1,3 +1,4 @@
+import 'package:zentro/data/youtube_account/browser_session.dart';
 import 'package:zentro/data/youtube_account/youtube_session.dart';
 
 /// Stands in for the signed-in browser view, so that the way from YouTube's
@@ -26,7 +27,14 @@ class FakeYouTube implements YouTubeSession {
   void Function(String id)? onBrowse;
 
   @override
-  Future<bool> signIn({required String title}) async {
+  List<SystemBrowser> browsers = const <SystemBrowser>[];
+
+  /// The one the person chose.
+  SystemBrowser? chosen;
+
+  @override
+  Future<bool> signIn({required String title, SystemBrowser? browser}) async {
+    chosen = browser;
     if (failure != null) throw failure!;
     return signedIn = signsIn;
   }
