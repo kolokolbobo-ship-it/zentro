@@ -8,11 +8,15 @@ import '../../app/providers.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/downloads/download_manager.dart';
+import '../../data/collections/topic_sorter.dart';
 import '../../data/local/daos/library_dao.dart';
 import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../common/actions.dart';
+import '../video/queue_view.dart';
+import 'collection_card.dart';
+import 'sort_sheet.dart';
 import '../common/playlist_sheet.dart';
 import '../common/video_row.dart';
 import 'downloaded_tab.dart';
@@ -109,7 +113,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
     final AppStrings strings = context.strings;
     return Column(
       children: <Widget>[
-        ZPageTitle(title: strings.library, subtitle: strings.libraryHint),
+        ZPageTitle(
+          title: strings.library,
+          subtitle: strings.libraryHint,
+          trailing: IconButton(
+            key: const ValueKey<String>('open-queue'),
+            tooltip: strings.queue,
+            onPressed: () => showQueueSheet(context),
+            icon: const Icon(Icons.queue_rounded),
+          ),
+        ),
         Align(
           alignment: Alignment.centerLeft,
           child: TabBar(
@@ -120,7 +133,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> with SingleTicker
             tabs: <Widget>[
               Tab(text: strings.history),
               Tab(text: strings.liked),
-              Tab(text: strings.playlists),
+              Tab(text: strings.collections),
               Tab(text: strings.subscriptions),
               Tab(text: strings.downloaded),
             ],
@@ -225,7 +238,8 @@ class _PlaylistsTab extends ConsumerWidget {
           for (final LocalPlaylist p in all)
             if (p.id != LibraryDao.watchLaterId || p.itemCount > 0) p,
         ];
-        if (playlists.isEmpty) {
+        final SortOffer? offer = ref.watch(sortOfferProvider).valueOrNull;
+        if (playlists.isEmpty && (offer == null || offer.proposals.isEmpty)) {
           return ZEmptyState(
             icon: Icons.playlist_add_rounded,
             title: strings.noPlaylists,
@@ -234,62 +248,50 @@ class _PlaylistsTab extends ConsumerWidget {
             onAction: () => _create(context, ref),
           );
         }
-        return ListView(
-          padding: const EdgeInsets.symmetric(vertical: ZSpace.sm),
-          children: <Widget>[
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
-              leading: const Icon(Icons.add_rounded),
-              title: Text(strings.newPlaylist),
-              onTap: () => _create(context, ref),
-            ),
-            for (final LocalPlaylist p in playlists)
-              InkWell(
-                onTap: () => context.push('/my-playlist/${Uri.encodeComponent(p.id)}'),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: ZSpace.lg, vertical: ZSpace.xs),
-                  child: Row(
+        return LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints box) {
+            const double gap = ZSpace.lg;
+            final double room = box.maxWidth - ZSpace.lg * 2;
+            final int columns = (room / 300).floor().clamp(1, 6);
+            final double width = (room - gap * (columns - 1)) / columns;
+            return ListView(
+              padding: const EdgeInsets.symmetric(vertical: ZSpace.sm),
+              children: <Widget>[
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
+                  leading: const Icon(Icons.add_rounded),
+                  title: Text(strings.newPlaylist),
+                  onTap: () => _create(context, ref),
+                ),
+                if (offer != null && offer.proposals.isNotEmpty)
+                  ListTile(
+                    key: const ValueKey<String>('sort-offer'),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: ZSpace.lg),
+                    leading: Icon(Icons.auto_awesome_mosaic_rounded, color: c.accent),
+                    title: Text(strings.sortOffer),
+                    subtitle: Text(strings.sortOfferHint),
+                    onTap: () => showSortSheet(context, offer),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.sm, ZSpace.lg, ZSpace.xxl),
+                  child: Wrap(
+                    spacing: gap,
+                    runSpacing: ZSpace.sm,
                     children: <Widget>[
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(ZRadius.sm),
-                        child: SizedBox(
-                          width: 112,
-                          child: AspectRatio(
-                            aspectRatio: 16 / 9,
-                            child: p.thumbnailUrl.isEmpty
-                                ? ColoredBox(
-                                    color: c.surfaceAlt,
-                                    child: Icon(Icons.playlist_play_rounded, color: c.textMuted),
-                                  )
-                                : ZNetworkImage(url: p.thumbnailUrl),
+                      for (final LocalPlaylist p in playlists)
+                        SizedBox(
+                          width: width,
+                          child: CollectionCard(
+                            collection: p,
+                            onTap: () => context.push('/my-playlist/${Uri.encodeComponent(p.id)}'),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: ZSpace.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              playlistTitle(strings, p),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              videoCountLabel(strings, p.itemCount),
-                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.textMuted),
-                            ),
-                          ],
-                        ),
-                      ),
                     ],
                   ),
                 ),
-              ),
-            const SizedBox(height: ZSpace.xxl),
-          ],
+              ],
+            );
+          },
         );
       },
       loading: () => const _RowsSkeleton(),
@@ -335,6 +337,7 @@ class _SubscriptionsTab extends ConsumerWidget {
                     ..showSnackBar(
                       SnackBar(
                         content: Text(strings.unsubscribedToast),
+                        persist: false,
                         action: SnackBarAction(
                           label: strings.undo,
                           onPressed: () => unawaited(library.subscribe(channel)),

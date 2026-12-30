@@ -12,7 +12,7 @@ class VideoListRow extends StatelessWidget {
     super.key,
     required this.video,
     required this.onTap,
-    required this.onMore,
+    this.onMore,
     this.index,
     this.progress = 0,
     this.note,
@@ -22,7 +22,7 @@ class VideoListRow extends StatelessWidget {
 
   final Video video;
   final VoidCallback onTap;
-  final VoidCallback onMore;
+  final VoidCallback? onMore;
   final int? index;
   final double progress;
 
@@ -109,15 +109,39 @@ class VideoListRow extends StatelessWidget {
                 onPressed: onRemove,
                 icon: const Icon(Icons.close_rounded, size: 18),
               ),
-            IconButton(
-              tooltip: strings.more,
-              visualDensity: VisualDensity.compact,
-              onPressed: onMore,
-              icon: const Icon(Icons.more_vert_rounded, size: 19),
-            ),
+            if (onMore != null)
+              IconButton(
+                tooltip: strings.more,
+                visualDensity: VisualDensity.compact,
+                onPressed: onMore,
+                icon: const Icon(Icons.more_vert_rounded, size: 19),
+              ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Takes hold of a row in a list that can be put in order.
+class ZDragHandle extends StatelessWidget {
+  const ZDragHandle({super.key, required this.index});
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) => ReorderableDragStartListener(
+    index: index,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.grab,
+      child: Tooltip(
+        message: context.strings.queueMove,
+        triggerMode: TooltipTriggerMode.manual,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(ZSpace.xs, ZSpace.md, ZSpace.lg, ZSpace.md),
+          child: Icon(Icons.drag_handle_rounded, color: ZScheme.of(context).textMuted),
+        ),
+      ),
+    ),
+  );
 }

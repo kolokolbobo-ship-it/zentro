@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:zentro/core/cancellation.dart';
+import 'package:zentro/playback/sources/video_source.dart';
 import 'package:zentro/data/downloads/download_manager.dart';
 import 'package:zentro/data/local/app_database.dart';
 import 'package:zentro/data/local/daos/download_dao.dart';
@@ -190,4 +192,99 @@ void main() {
     expect(whole.status, 'completed', reason: whole.error);
     expect(await File(whole.videoPath).readAsBytes(), file);
   }, timeout: const Timeout(Duration(minutes: 1)));
+
+  test('many at once: in order, up to the quality asked for, and one that is gone holds nobody up', () async {
+    HttpOverrides.global = null;
+    final Directory tmp = await Directory.systemTemp.createTemp('zentro_many');
+    addTearDown(() => tmp.delete(recursive: true));
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('plugins.flutter.io/path_provider'), (MethodCall _) async => tmp.path);
+    final AppDatabase db = await AppDatabase.open(path: '${tmp.path}/test.db', factory: databaseFactoryFfi);
+    addTearDown(db.close);
+    final HttpServer server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((HttpRequest request) async {
+      request.response.write('film');
+      await request.response.close();
+    });
+
+    final _Shelf shelf = _Shelf('http://127.0.0.1:${server.port}/v.mp4');
+    final DownloadManager manager = DownloadManager(
+      sourceManager: SourceManager(sources: <VideoSource>[shelf], probeUrls: false),
+      dao: db.downloads,
+    );
+    addTearDown(manager.dispose);
+    Video video(String id, {bool live = false}) =>
+        Video(id: id, title: id, channelId: '', channelTitle: '', liveBroadcastContent: live ? 'live' : 'none');
+    Future<void> rest() async {
+      for (int i = 0; i < 100 && manager.hasActive; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      expect(manager.hasActive, isFalse);
+    }
+
+    const String gone = 'gonegonegon';
+    final List<Video> all = <Video>[video('aaaaaaaaaaa'), video(gone), video('bbbbbbbbbbb'), video('lllllllllll', live: true)];
+    expect(await manager.enqueueAll(all, maxLines: 720), 3);
+    await rest();
+    expect(shelf.asked.toSet().toList(), <String>['aaaaaaaaaaa', gone, 'bbbbbbbbbbb']);
+    expect(manager.recordFor('aaaaaaaaaaa@720p')?.status, 'completed');
+    expect(manager.recordFor('bbbbbbbbbbb@720p')?.status, 'completed');
+    expect(manager.recordFor('$gone@≤720p')?.status, 'error');
+    expect(manager.records, hasLength(3));
+    expect(<String>{for (final DownloadRecord r in await db.downloads.all()) r.id}, <String>{
+      for (final DownloadRecord r in manager.records) r.id,
+    });
+
+    expect(manager.missing(all).map((Video v) => v.id), <String>[gone], reason: 'the rest is here');
+    // Everything is above what was asked for: then the smallest.
+    await manager.enqueueAll(<Video>[video('ccccccccccc')], maxLines: 144);
+    await rest();
+    expect(manager.recordFor('ccccccccccc@360p')?.status, 'completed');
+
+    // Deleted while the video is still being asked about.
+    shelf.slow = true;
+    await manager.enqueueAll(<Video>[video('ddddddddddd'), video('eeeeeeeeeee')], maxLines: 720);
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await manager.delete('ddddddddddd@≤720p');
+    await manager.pause('eeeeeeeeeee@≤720p');
+    await rest();
+    expect(manager.records.where((DownloadRecord r) => r.videoId == 'ddddddddddd'), isEmpty);
+    expect(manager.recordFor('eeeeeeeeeee@≤720p')?.status, 'paused');
+    await manager.resume('eeeeeeeeeee@≤720p');
+    await rest();
+    expect(manager.recordFor('eeeeeeeeeee@720p')?.status, 'completed');
+  }, timeout: const Timeout(Duration(minutes: 1)));
+}
+
+/// Has every video but one, in three qualities.
+class _Shelf implements VideoSource {
+  _Shelf(this.url);
+
+  final String url;
+  final List<String> asked = <String>[];
+  bool slow = false;
+
+  @override
+  String get id => 'shelf';
+  @override
+  String get label => 'shelf';
+  @override
+  bool get supportedOnCurrentPlatform => true;
+
+  @override
+  Future<PlaybackSourceResult> resolve(String videoId, {bool live = false, RequestCanceller? canceller}) async {
+    asked.add(videoId);
+    if (slow) await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (videoId.startsWith('gone')) throw PlaybackSourceException('gone');
+    return PlaybackSourceResult(
+      sourceId: id,
+      sourceLabel: label,
+      videoUrl: url,
+      qualities: <PlaybackQuality>[
+        for (final int h in <int>[1080, 360, 720])
+          PlaybackQuality(id: '$h', label: '${h}p', height: h, url: url, hasAudio: true),
+      ],
+    );
+  }
 }

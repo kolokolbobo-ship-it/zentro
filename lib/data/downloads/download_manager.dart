@@ -26,7 +26,11 @@ class DownloadManager extends ChangeNotifier {
     required this._sourceManager,
     required this._dao,
     this.onChanged,
+    this.spokenLanguage,
   });
+
+  /// The voice-over from the settings, for downloads chosen without a sheet.
+  final String Function()? spokenLanguage;
 
   /// Called (throttled with notifications) when download state changes, so
   /// Riverpod providers can refresh derived lists.
@@ -187,6 +191,116 @@ class DownloadManager extends ChangeNotifier {
     return record;
   }
 
+  static const String _upTo = '≤';
+
+  /// Queues many videos at once. The addresses of streams expire, so each video
+  /// is asked for its qualities only when its turn comes, and then the best one
+  /// of up to [maxLines] is taken. Returns how many were added.
+  Future<int> enqueueAll(List<Video> videos, {required int maxLines}) async {
+    await init();
+    final Directory root = await _rootDir();
+    final DateTime now = DateTime.now();
+    final List<Video> wanted = missing(videos);
+    // The newest record goes first, so the first video is added last.
+    for (final (int i, Video video) in wanted.reversed.indexed) {
+      final DownloadRecord record = DownloadRecord(
+        id: '${video.id}@$_upTo${maxLines}p',
+        videoId: video.id,
+        title: video.title,
+        channelId: video.channelId,
+        channelTitle: video.channelTitle,
+        thumbnailUrl: video.thumbnailUrl,
+        durationSeconds: video.duration.inSeconds,
+        qualityLabel: '$_upTo${maxLines}p',
+        videoPath: p.join(root.path, '${video.id}@auto', 'video'),
+        status: 'queued',
+        createdAt: now.add(Duration(milliseconds: i)),
+      );
+      _replace(record);
+      await _dao.upsert(record);
+    }
+    _notify(force: true);
+    unawaited(_processQueue());
+    return wanted.length;
+  }
+
+  /// Those of [videos] that can be downloaded and are neither here nor on the way.
+  List<Video> missing(List<Video> videos) => <Video>[
+    for (final Video v in videos)
+      if (!v.isLive && !v.isUpcoming && isMediaId(v.id) && !_records.any((DownloadRecord r) => r.videoId == v.id && (r.isCompleted || r.isActive)))
+        v,
+  ];
+
+  /// Chooses the quality of a record made by [enqueueAll], and puts a usual
+  /// record in its place. Null when that one is already here.
+  Future<DownloadRecord?> _choose(DownloadRecord record, PlaybackSourceResult result) async {
+    final int most = int.parse(record.qualityLabel.replaceAll(RegExp('[^0-9]'), ''));
+    final List<PlaybackQuality> known = <PlaybackQuality>[
+      for (final PlaybackQuality q in result.qualities)
+        if (q.lines > 0) q,
+    ];
+    final List<PlaybackQuality> fitting = known.where((PlaybackQuality q) => q.lines <= most).toList();
+    PlaybackQuality best = fitting.firstOrNull ?? known.firstOrNull ?? result.qualities.first;
+    for (final PlaybackQuality q in fitting.isEmpty ? known : fitting) {
+      if (fitting.isEmpty ? q.lines < best.lines : q.lines > best.lines) best = q;
+    }
+    final PlaybackAudioTrack? audio = result.trackBeside(best, spokenLanguage?.call() ?? originalAudio);
+    final String id = '${record.videoId}@${best.label}';
+    final DownloadRecord? there = recordFor(id);
+    final Directory root = await _rootDir();
+    final String folder = p.join(root.path, '${record.videoId}@${best.label.replaceAll(' ', '_')}');
+    final DownloadRecord chosen = DownloadRecord(
+      id: id,
+      videoId: record.videoId,
+      title: record.title,
+      channelId: record.channelId,
+      channelTitle: record.channelTitle,
+      thumbnailUrl: record.thumbnailUrl,
+      durationSeconds: record.durationSeconds,
+      qualityLabel: best.label,
+      videoPath: p.join(folder, 'video${_extensionFor(best, best.url)}'),
+      audioPath: audio == null ? null : p.join(folder, 'audio${_languageMark(audio)}${_extensionFor(best, audio.url)}'),
+      status: 'queued',
+      createdAt: record.createdAt,
+    );
+    final int place = _records.indexWhere((DownloadRecord r) => r.id == record.id);
+    await _dao.delete(record.id);
+    if (there != null && there.isCompleted) {
+      _records.removeAt(place);
+      return null;
+    }
+    _records[place] = chosen;
+    if (there != null) _records.remove(there);
+    await _dao.upsert(chosen);
+    _pendingUrls[id] = (best.url, audio?.url);
+    _pendingAudio[id] = audio;
+    return chosen;
+  }
+
+  /// Stream addresses for [record]: the ones it was queued with, or new ones.
+  /// Null when there is nothing left to do.
+  Future<(DownloadRecord, String, String?)?> _prepare(DownloadRecord record) async {
+    (String, String?)? urls = _pendingUrls[record.id];
+    if (urls == null) {
+      final PlaybackSourceResult result = await _sourceManager.resolve(record.videoId);
+      if (_activeToken?.isCancelled ?? false) return null;
+      if (record.qualityLabel.startsWith(_upTo)) {
+        final DownloadRecord? chosen = await _choose(record, result);
+        if (chosen == null) return null;
+        urls = _pendingUrls[chosen.id]!;
+        return (chosen, urls.$1, urls.$2);
+      }
+      // Resumed after a restart: stream URLs expire.
+      final PlaybackQuality quality =
+          result.qualities.where((PlaybackQuality q) => q.label == record.qualityLabel).firstOrNull ??
+          result.qualities.first;
+      final String? savedAudio = record.audioPath;
+      urls = (quality.url, savedAudio == null ? null : result.audioTrackFor(_languageOf(savedAudio))?.url);
+      _pendingUrls[record.id] = urls;
+    }
+    return (record, urls.$1, urls.$2);
+  }
+
   final Map<String, (String, String?)> _pendingUrls = <String, (String, String?)>{};
   final Map<String, PlaybackAudioTrack?> _pendingAudio = <String, PlaybackAudioTrack?>{};
 
@@ -290,34 +404,30 @@ class DownloadManager extends ChangeNotifier {
     await _dao.upsert(record);
   }
 
-  Future<void> _runJob(DownloadRecord record) async {
-    final (String, String?)? urls = _pendingUrls[record.id];
-    String videoUrl;
-    String? audioUrl;
-    if (urls != null) {
-      videoUrl = urls.$1;
-      audioUrl = urls.$2;
-    } else {
-      // Resumed after restart: stream URLs expire, so re-resolve the source.
-      final PlaybackSourceResult result = await _sourceManager.resolve(record.videoId);
-      PlaybackQuality? match;
-      for (final PlaybackQuality q in result.qualities) {
-        if (q.label == record.qualityLabel) {
-          match = q;
-          break;
-        }
-      }
-      final PlaybackQuality chosen = match ?? result.qualities.first;
-      videoUrl = chosen.url;
-      final String? savedAudio = record.audioPath;
-      audioUrl = savedAudio == null ? null : result.audioTrackFor(_languageOf(savedAudio))?.url;
-      _pendingUrls[record.id] = (videoUrl, audioUrl);
-    }
-
+  Future<void> _runJob(DownloadRecord queued) async {
+    DownloadRecord record = queued;
+    final String videoUrl;
+    final String? audioUrl;
     _activeId = record.id;
     _cancelRequested = false;
     final CancelToken token = CancelToken();
     _activeToken = token;
+    try {
+      final (DownloadRecord, String, String?)? ready = await _prepare(record);
+      if (ready == null) {
+        // Deleted, paused, or here already.
+        if (token.isCancelled && !_cancelRequested) await _put(record.copyWith(status: 'paused'));
+        _release(record.id);
+        return;
+      }
+      (record, videoUrl, audioUrl) = ready;
+      _activeId = record.id;
+    } catch (error) {
+      // One video that is gone must not hold up the ones behind it.
+      if (!_cancelRequested) await _put(record.copyWith(status: 'error', error: '$error'));
+      _release(record.id);
+      return;
+    }
 
     DownloadRecord current = record.copyWith(status: 'downloading', clearError: true);
     _replace(current);
@@ -389,11 +499,20 @@ class DownloadManager extends ChangeNotifier {
       _replace(current);
       await _dao.upsert(current);
     } finally {
-      _activeId = null;
-      _activeToken = null;
-      _statusPersistAt.remove(record.id);
-      _notify(force: true);
+      _release(record.id);
     }
+  }
+
+  Future<void> _put(DownloadRecord record) async {
+    _replace(record);
+    await _dao.upsert(record);
+  }
+
+  void _release(String id) {
+    _activeId = null;
+    _activeToken = null;
+    _statusPersistAt.remove(id);
+    _notify(force: true);
   }
 
   final Map<String, DateTime> _statusPersistAt = <String, DateTime>{};
@@ -483,6 +602,7 @@ final downloadManagerProvider = Provider<DownloadManager>((Ref ref) {
   final DownloadManager manager = DownloadManager(
     sourceManager: ref.watch(sourceManagerProvider),
     dao: ref.watch(databaseProvider).downloads,
+    spokenLanguage: () => ref.read(settingsControllerProvider).spokenLanguage,
     onChanged: () {
       try {
         ref.read(downloadsRevisionProvider.notifier).state++;

@@ -24,6 +24,7 @@ class SettingsRepository {
 
   static const String bestQualityKey = 'player.best_quality_at_start';
   static const String preloadKey = 'player.preload';
+  static const String speedKey = 'player.speed';
   static const String pipedKey = 'sources.piped';
   static const String invidiousKey = 'sources.invidious_servers';
 
@@ -44,6 +45,7 @@ class SettingsRepository {
       bestQualityAtStart: values[bestQualityKey] == 'true',
       preload: values[preloadKey] != 'false',
       usePiped: values[pipedKey] == 'true',
+      defaultSpeed: _speed(values[speedKey]),
       invidiousServers: (values[invidiousKey] ?? '').split('\n').where((String s) => s.isNotEmpty).toList(growable: false),
     );
   }
@@ -62,6 +64,7 @@ class SettingsRepository {
     await _dao.set(recommendationResetKey, '${settings.recommendationResetAtMs}');
     await _dao.set(bestQualityKey, '${settings.bestQualityAtStart}');
     await _dao.set(preloadKey, '${settings.preload}');
+    await _dao.set(speedKey, '${settings.defaultSpeed}');
     await _dao.set(pipedKey, '${settings.usePiped}');
     await _dao.set(invidiousKey, settings.invidiousServers.join('\n'));
   }
@@ -71,6 +74,11 @@ class SettingsRepository {
       if (preference.name == value) return preference;
     }
     return ThemePreference.dark;
+  }
+
+  double _speed(String? value) {
+    final double speed = double.tryParse(value ?? '') ?? 1;
+    return speed.isFinite && speed >= 0.25 && speed <= 4 ? speed : 1;
   }
 
   String _code(String? value, String fallback) {

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:zentro/app/providers.dart';
@@ -58,17 +56,5 @@ void main() {
     expect(app.untranslated, isEmpty);
     await app.stop();
     await tester.runAsync(db.close);
-  });
-
-  tearDownAll(() {
-    for (final FileSystemEntity e in Directory.systemTemp.listSync()) {
-      if (e.path.contains('zentro_app_test')) {
-        try {
-          e.deleteSync(recursive: true);
-        } on FileSystemException {
-          // Still open in another test file.
-        }
-      }
-    }
   });
 }

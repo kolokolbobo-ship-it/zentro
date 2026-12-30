@@ -42,6 +42,9 @@ String formatClock(Duration duration) {
   return formatDuration(duration);
 }
 
+/// `1.5×`, or `1,5×` where the language writes a comma.
+String formatSpeed(double rate, String locale) => '${NumberFormat('0.##', locale).format(rate)}×';
+
 String compactCount(int? value, {String locale = 'en'}) {
   if (value == null) return '';
   if (value < 1000) return '$value';

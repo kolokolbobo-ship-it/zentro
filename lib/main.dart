@@ -38,7 +38,7 @@ Future<void> runZentro({List<Override> overrides = const <Override>[]}) async {
   MediaKit.ensureInitialized();
   registerNativeLicenses();
 
-  if (isWindows) {
+  if (isDesktop) {
     await windowManager.ensureInitialized();
     const WindowOptions options = WindowOptions(
       size: Size(1440, 920),

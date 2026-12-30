@@ -8,6 +8,7 @@ const String appVersion = '1.5.0';
 bool get isDesktop =>
     !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
 bool get isWindows => !kIsWeb && Platform.isWindows;
+bool get isLinux => !kIsWeb && Platform.isLinux;
 bool get isAndroid => !kIsWeb && Platform.isAndroid;
 
 /// Regions offered in settings. Their names are in the translations, in the

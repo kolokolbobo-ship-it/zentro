@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +12,6 @@ import '../../core/failures.dart';
 import '../../core/formatters.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/downloads/download_manager.dart';
-import '../../data/local/daos/download_dao.dart';
 import '../../data/recommendations/feed_builder.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/settings/app_settings.dart';
@@ -21,6 +19,7 @@ import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
 import '../../playback/pip_service.dart';
+import '../../playback/play_queue.dart';
 import '../../playback/player_controller.dart';
 import '../../playback/audio_handler.dart';
 import '../../playback/player_view.dart';
@@ -29,6 +28,8 @@ import '../common/like_button.dart';
 import '../common/playlist_sheet.dart';
 import '../downloads/download_sheet.dart';
 import '../library/library_screen.dart';
+import 'playback_cards.dart';
+import 'queue_view.dart';
 
 final videoProvider = FutureProvider.autoDispose.family<Video, String>((Ref ref, String id) {
   return ref.watch(catalogRepositoryProvider).video(id);
@@ -70,6 +71,12 @@ class VideoScreen extends ConsumerStatefulWidget {
 
 class _VideoScreenState extends ConsumerState<VideoScreen> {
   late final PlaybackController _playback;
+  late final PlayQueue _queue = ref.read(playQueueProvider);
+
+  /// The video this page shows. The queue changes it without another page, so
+  /// that the full screen and the mini window stay as they are.
+  late String _videoId = widget.videoId;
+  bool _owned = false;
   late final LibraryRepository _library = ref.read(libraryRepositoryProvider);
   Timer? _progressTimer;
   bool _recordedStart = false;
@@ -91,12 +98,15 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     PipService.instance.inPip.addListener(_onPipChanged);
     _progressTimer = Timer.periodic(const Duration(seconds: 10), (_) => _saveProgress());
     _attachPip();
+    // The queue has already written down what it started.
+    _recordedStart = _queue.startedId == _videoId && _ownsPlayback;
+    _owned = _ownsPlayback;
     unawaited(_startPlayback());
   }
 
   /// The player is shared by the whole app. Only the page whose video is in it
   /// may show it and save its position.
-  bool get _ownsPlayback => _playback.videoId == widget.videoId;
+  bool get _ownsPlayback => _playback.videoId == _videoId;
 
   void _pipToggle() => unawaited(_playback.togglePlay());
   void _pipClose() => unawaited(_playback.stopAndClear());
@@ -121,7 +131,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     _attachPip();
     // Back from another video: this page plays its own video again.
     final String? playing = _playback.videoId;
-    if (playing != null && playing != widget.videoId) unawaited(_startPlayback());
+    if (playing != null && playing != _videoId) unawaited(_startPlayback());
   }
 
   Future<void> _startPlayback() async {
@@ -137,35 +147,26 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
 
   Future<void> _openVideo() async {
     // Re-entering the same video from the mini player: keep the position.
-    if (_playback.videoId == widget.videoId && !_playback.snapshot.hasError) {
+    if (_playback.videoId == _videoId && !_playback.snapshot.hasError) {
       return;
     }
-    final Duration? resume = await _library.resumePosition(widget.videoId);
-    if (!mounted) return;
-    // Offline-first: a completed download plays from private storage.
-    final List<DownloadRecord> completed = await ref
-        .read(databaseProvider)
-        .downloads
-        .completedForVideo(widget.videoId);
-    if (!mounted) return;
-    if (completed.isNotEmpty) {
-      final DownloadRecord record = completed.first;
-      if (await File(record.videoPath).exists()) {
-        unawaited(
-          _playback.loadLocalFile(
-            widget.videoId,
-            record.videoPath,
-            audioPath: record.audioPath,
-            startAt: resume ?? Duration.zero,
-          ),
-        );
-        return;
-      }
-    }
-    unawaited(_playback.load(widget.videoId, startAt: resume ?? Duration.zero));
+    await ref.read(videoOpenerProvider).open(_videoId, wanted: () => mounted);
+  }
+
+  /// The queue has gone on to the next video, and this page goes with it.
+  void _follow(String id) {
+    setState(() {
+      _videoId = id;
+      _handled = null;
+      _recordedStart = true; // by the queue
+      _descriptionExpanded = false;
+    });
   }
 
   void _onPlaybackChanged() {
+    final String? playing = _playback.videoId;
+    if (playing != null && playing != _videoId && _owned && _queue.startedId == playing) _follow(playing);
+    _owned = _ownsPlayback;
     final bool ended = _ownsPlayback && _playback.snapshot.isEnded;
     if (ended && !_wasEnded) {
       // A finished watch is the strongest completion signal; refresh the
@@ -181,7 +182,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
     final PlaybackSnapshot snapshot = _playback.snapshot;
     if (snapshot.position <= Duration.zero) return;
     await _library.updateProgress(
-      widget.videoId,
+      _videoId,
       snapshot.position,
       snapshot.duration,
       notify: notify,
@@ -193,6 +194,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   void _onMetadata(Video video) {
     activeAudioHandler?.updateMetadata(video);
     _playback.markMetadataReceived();
+    ref.read(speedMemoryProvider).learn(video);
     if (!_recordedStart) {
       _recordedStart = true;
       unawaited(
@@ -249,7 +251,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
         ]);
         await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }
-    } else if (isWindows) {
+    } else if (isDesktop) {
       await windowManager.setFullScreen(next);
     }
     if (mounted) setState(() => _fullscreen = next);
@@ -301,7 +303,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
         DeviceOrientation.portraitDown,
       ]));
       unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
-    } else if (isWindows && _fullscreen) {
+    } else if (isDesktop && _fullscreen) {
       unawaited(windowManager.setFullScreen(false));
     }
     super.dispose();
@@ -310,10 +312,10 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   @override
   Widget build(BuildContext context) {
     final ZScheme c = ZScheme.of(context);
-    final AsyncValue<Video> videoAsync = ref.watch(videoProvider(widget.videoId));
+    final AsyncValue<Video> videoAsync = ref.watch(videoProvider(_videoId));
     final Video video = videoAsync.valueOrNull ??
         Video(
-          id: widget.videoId,
+          id: _videoId,
           title: '',
           channelId: '',
           channelTitle: '',
@@ -503,13 +505,14 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
                         loading: () => const _MetadataSkeleton(),
                         error: (Object error, StackTrace stack) => _MetadataError(
                           error: error,
-                          onRetry: () => ref.invalidate(videoProvider(widget.videoId)),
+                          onRetry: () => ref.invalidate(videoProvider(_videoId)),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
+              const QueueSliver(),
               ..._moreFromChannel(video, videoAsync),
               ..._recommended(videoAsync),
               const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
@@ -521,7 +524,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
   }
 
   List<Widget> _recommended(AsyncValue<Video> videoAsync) {
-    final AsyncValue<List<Video>> recommended = ref.watch(watchRecommendationsProvider(widget.videoId));
+    final AsyncValue<List<Video>> recommended = ref.watch(watchRecommendationsProvider(_videoId));
     return recommended.maybeWhen(
       data: (List<Video> items) {
         if (items.isEmpty) return const <Widget>[];
@@ -591,6 +594,7 @@ class _VideoScreenState extends ConsumerState<VideoScreen> {
       const SingleActivator(LogicalKeyboardKey.keyM): () {
         unawaited(_playback.setMuted(!_playback.snapshot.muted));
       },
+      const SingleActivator(LogicalKeyboardKey.keyN, shift: true): () => unawaited(_queue.next()),
       const SingleActivator(LogicalKeyboardKey.keyF): () => unawaited(_toggleFullscreen()),
       const SingleActivator(LogicalKeyboardKey.escape): () {
         if (_pipWindow) {
@@ -801,6 +805,8 @@ class _VideoDetails extends StatelessWidget {
             ),
           ],
         ),
+        const SizedBox(height: ZSpace.md),
+        const PlaybackCards(),
         if (video.description.trim().isNotEmpty) ...<Widget>[
           const SizedBox(height: ZSpace.md),
           Container(

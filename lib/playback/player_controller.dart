@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:media_kit/media_kit.dart';
@@ -86,6 +87,7 @@ class PlaybackController extends ChangeNotifier {
   /// stream that dies before its first frame must not turn into a pause, or
   /// lose the place where the video should continue.
   bool _wantsToPlay = false;
+  bool get wantsToPlay => _wantsToPlay;
   Duration _resumeAt = Duration.zero;
 
   Duration get _resumePoint => _position > Duration.zero ? _position : _resumeAt;
@@ -133,6 +135,11 @@ class PlaybackController extends ChangeNotifier {
   double _volumeBeforeMute = 100;
   bool _muted = false;
   double _rate = 1;
+  bool _boost = false;
+
+  /// How much of the chosen volume is heard; less than 1 while the sleep timer
+  /// makes the sound go quiet.
+  double _fade = 1;
   PlayerFit _fit = PlayerFit.contain;
 
   List<PlaybackQuality> _qualities = const <PlaybackQuality>[];
@@ -166,6 +173,7 @@ class PlaybackController extends ChangeNotifier {
         volume: _volume,
         muted: _muted,
         rate: _rate,
+        boosted: _boost,
         isLive: _result?.isLive ?? _liveHint,
         qualities: _qualities,
         selectedQualityId: _selectedQualityId,
@@ -241,15 +249,6 @@ class PlaybackController extends ChangeNotifier {
         _buffering = value;
         _notify();
       }),
-      _player.stream.volume.listen((double value) {
-        _volume = value.clamp(0, 100).toDouble();
-        if (_volume > 0) _muted = false;
-        _notify();
-      }),
-      _player.stream.rate.listen((double value) {
-        _rate = value;
-        _notify();
-      }),
       _player.stream.error.listen(_onEngineError),
     ]);
   }
@@ -259,12 +258,14 @@ class PlaybackController extends ChangeNotifier {
       !(_result?.isLive ?? false) && _duration > Duration.zero && _duration - _position > const Duration(seconds: 10);
 
   /// Resolves and opens [videoId]. Safe to call again when the user navigates
-  /// between videos; the previous stream is stopped first.
+  /// between videos; the previous stream is stopped first. [play] is for a
+  /// video somebody has already asked to play; otherwise [autoplay] decides.
   Future<void> load(
     String videoId, {
     bool live = false,
     bool force = false,
     Duration startAt = Duration.zero,
+    bool? play,
   }) async {
     if (_videoId == videoId &&
         _result != null &&
@@ -275,7 +276,7 @@ class PlaybackController extends ChangeNotifier {
     }
     final int generation = ++_generation;
     _beginDiagnostic();
-    _wantsToPlay = autoplay;
+    _wantsToPlay = play ?? autoplay;
     _resumeAt = startAt;
     _videoId = videoId;
     _liveHint = live;
@@ -288,6 +289,7 @@ class PlaybackController extends ChangeNotifier {
     _playing = false;
     _buffering = false;
     _completed = false;
+    _boost = false;
     _position = Duration.zero;
     _duration = Duration.zero;
     _buffered = Duration.zero;
@@ -323,10 +325,11 @@ class PlaybackController extends ChangeNotifier {
     String videoPath, {
     String? audioPath,
     Duration startAt = Duration.zero,
+    bool? play,
   }) async {
     final int generation = ++_generation;
     _beginDiagnostic();
-    _wantsToPlay = autoplay;
+    _wantsToPlay = play ?? autoplay;
     _resumeAt = startAt;
     _heldStart = null;
     _videoId = videoId;
@@ -339,6 +342,7 @@ class PlaybackController extends ChangeNotifier {
     _playing = false;
     _buffering = false;
     _completed = false;
+    _boost = false;
     _position = Duration.zero;
     _duration = Duration.zero;
     _buffered = Duration.zero;
@@ -448,8 +452,8 @@ class PlaybackController extends ChangeNotifier {
         _position = startAt;
         if (Platform.isAndroid && !result.isLive) _heldStart = startAt;
       }
-      await _player.setRate(_rate);
-      await _player.setVolume(_muted ? 0 : _volume);
+      await _player.setRate(_effectiveRate);
+      await _player.setVolume(_heardVolume);
       if (_disposed || generation != _generation) return;
 
       _ready = true;
@@ -635,7 +639,7 @@ class PlaybackController extends ChangeNotifier {
     }
     _volume = next;
     _notify();
-    await _player.setVolume(next);
+    await _player.setVolume(_heardVolume);
   }
 
   Future<void> setMuted(bool muted) async {
@@ -650,16 +654,39 @@ class PlaybackController extends ChangeNotifier {
       _muted = false;
       _volume = _volumeBeforeMute <= 0 ? 60 : _volumeBeforeMute;
       _notify();
-      await _player.setVolume(_volume);
+      await _player.setVolume(_heardVolume);
     }
   }
 
+  double get _heardVolume => _muted ? 0 : _volume * _fade;
+
+  /// 1 is the chosen volume, 0 is silence. The chosen volume stays what it was.
+  Future<void> setFade(double fade) async {
+    final double next = fade.clamp(0, 1).toDouble();
+    if (next == _fade) return;
+    final double before = _heardVolume;
+    _fade = next;
+    if (_heardVolume != before) await _player.setVolume(_heardVolume);
+  }
+
+  /// The speed for this and the next videos. A broadcast always goes at 1×.
   Future<void> setRate(double rate) async {
     final double next = rate.clamp(0.25, 4).toDouble();
+    if (next == _rate) return;
     _rate = next;
     _notify();
-    await _player.setRate(next);
+    await _player.setRate(_effectiveRate);
   }
+
+  /// Twice as fast while a finger stays on the picture.
+  Future<void> setBoost(bool on) async {
+    if (on == _boost) return;
+    _boost = on;
+    _notify();
+    await _player.setRate(_effectiveRate);
+  }
+
+  double get _effectiveRate => effectiveRate(_rate, live: _result?.isLive ?? _liveHint, boosted: _boost);
 
   /// Re-resolves the current video, ignoring cache and cooldowns.
   Future<void> retry() async {
@@ -684,6 +711,7 @@ class PlaybackController extends ChangeNotifier {
     _playing = false;
     _buffering = false;
     _completed = false;
+    _boost = false;
     _position = Duration.zero;
     _duration = Duration.zero;
     _buffered = Duration.zero;
@@ -837,6 +865,13 @@ class PlaybackController extends ChangeNotifier {
   }
 }
 
+/// What the engine is told: a broadcast cannot run ahead of itself, and a
+/// finger on the picture never makes a video slower than it already is.
+double effectiveRate(double chosen, {required bool live, required bool boosted}) {
+  if (live) return 1;
+  return boosted ? math.max(2, chosen) : chosen;
+}
+
 /// Immutable view of the controller for the widget layer.
 @immutable
 class PlaybackSnapshot {
@@ -862,6 +897,7 @@ class PlaybackSnapshot {
     this.sourceLabel,
     this.error,
     this.errorDetail,
+    this.boosted = false,
   });
 
   final PlaybackStatus status;
@@ -871,7 +907,11 @@ class PlaybackSnapshot {
   final Duration buffered;
   final double volume;
   final bool muted;
+  /// The chosen speed; see [playingRate] for the one that is heard.
   final double rate;
+
+  /// Held at 2× by a finger.
+  final bool boosted;
   final bool isLive;
   final List<PlaybackQuality> qualities;
   final String? selectedQualityId;
@@ -919,5 +959,5 @@ class PlaybackSnapshot {
     return null;
   }
 
-  String get speedLabel => rate == 1 ? '1x' : '${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}x';
+  double get playingRate => effectiveRate(rate, live: isLive, boosted: boosted);
 }

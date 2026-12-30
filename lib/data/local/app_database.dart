@@ -9,7 +9,9 @@ import 'daos/channel_dao.dart';
 import 'daos/download_dao.dart';
 import 'daos/interest_dao.dart';
 import 'daos/library_dao.dart';
+import 'daos/queue_dao.dart';
 import 'daos/settings_dao.dart';
+import 'daos/speed_dao.dart';
 import 'daos/video_dao.dart';
 
 /// Owns the SQLite connection and schema migrations.
@@ -29,14 +31,17 @@ class AppDatabase {
   late final DownloadDao downloads = DownloadDao(db);
   late final InterestDao interests = InterestDao(db);
 
-  static const int schemaVersion = 6;
+  late final SpeedDao speeds = SpeedDao(db);
+  late final QueueDao queue = QueueDao(db, videos);
+
+  static const int schemaVersion = 7;
   static const String fileName = 'zentro.db';
 
   static bool _ffiInitialized = false;
 
   static Future<AppDatabase> open({String? path, DatabaseFactory? factory}) async {
     if (factory == null) {
-      if (Platform.isWindows) {
+      if (Platform.isWindows || Platform.isLinux) {
         if (!_ffiInitialized) {
           sqfliteFfiInit();
           _ffiInitialized = true;
@@ -191,6 +196,9 @@ class AppDatabase {
     }
     batch.execute(_interestSeedsSql);
     batch.execute(_notesSql);
+    for (final String sql in _v7TableSql) {
+      batch.execute(sql);
+    }
 
     final int now = DateTime.now().millisecondsSinceEpoch;
     batch.insert('playlists', <String, Object?>{
@@ -280,6 +288,24 @@ class AppDatabase {
       )
     ''';
 
+  /// Added in schema v7 for Zentro 1.8.0. A channel is kept here by its id
+  /// alone: its speed must outlive the cached page of the channel.
+  static const List<String> _v7TableSql = <String>[
+    '''
+      CREATE TABLE IF NOT EXISTS channel_speeds (
+        channel_id TEXT PRIMARY KEY,
+        rate REAL NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''',
+    '''
+      CREATE TABLE IF NOT EXISTS play_queue (
+        video_id TEXT PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL
+      )
+    ''',
+  ];
+
   static Future<void> _upgradeSchema(Database db, int oldVersion, int newVersion) async {
     // Migrations are additive and ordered. New versions must add a block here
     // instead of editing the initial schema.
@@ -305,6 +331,10 @@ class AppDatabase {
           // failure there must not keep the app from opening.
           await db.execute('DROP TABLE IF EXISTS sync_state');
           await db.execute('DROP TABLE IF EXISTS youtube_items');
+        case 7:
+          for (final String sql in _v7TableSql) {
+            await db.execute(sql);
+          }
         case 1:
           break;
         default:

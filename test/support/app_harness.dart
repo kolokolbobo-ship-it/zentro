@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show FlutterExceptionHandler;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,7 +117,7 @@ class FakePlayback extends ChangeNotifier implements PlaybackController {
   String? get videoId => null;
 
   @override
-  Future<void> load(String videoId, {bool live = false, bool force = false, Duration startAt = Duration.zero}) async {
+  Future<void> load(String videoId, {bool live = false, bool force = false, Duration startAt = Duration.zero, bool? play}) async {
     loaded.add(videoId);
   }
 
@@ -155,8 +156,28 @@ class AppHarness {
   final FakeCatalog catalog;
   final GlobalKey boundary;
 
+  static final List<Directory> _temporary = <Directory>[];
+
+  /// A folder of this test file. Other files run at the same time and have
+  /// their own, which must be left alone: Linux deletes even an open database.
+  static String temporaryFolder(String name) {
+    final Directory folder = Directory.systemTemp.createTempSync(name);
+    _temporary.add(folder);
+    return folder.path;
+  }
+
   static Future<void> loadFonts() async {
     TestWidgetsFlutterBinding.ensureInitialized();
+    // Called from setUpAll, so this runs after the last test of the file.
+    addTearDown(() {
+      for (final Directory folder in _temporary) {
+        try {
+          folder.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Windows keeps files that are still open.
+        }
+      }
+    });
     final List<dynamic> manifest =
         jsonDecode(await rootBundle.loadString('FontManifest.json')) as List<dynamic>;
     for (final Map<String, dynamic> family in manifest.cast<Map<String, dynamic>>()) {
@@ -168,12 +189,22 @@ class AppHarness {
     }
   }
 
+  /// Each audio player opens a channel under a name of its own, which cannot be
+  /// answered in advance. Call it in the body of the test, and the result last.
+  static void Function() ignoreMissingPlugins() {
+    final FlutterExceptionHandler? before = FlutterError.onError;
+    FlutterError.onError = (FlutterErrorDetails d) {
+      if (!d.exceptionAsString().contains('MissingPlugin')) before?.call(d);
+    };
+    return () => FlutterError.onError = before;
+  }
+
   static Future<AppDatabase> openDatabase() async {
     sqfliteFfiInit();
     return AppDatabase.open(
       // A file of its own: in-memory databases share one instance, and two
       // devices must not.
-      path: '${Directory.systemTemp.createTempSync('zentro_app_test').path}/zentro.db',
+      path: '${temporaryFolder('zentro_app_test')}/zentro.db',
       // Widget tests run on a fake clock, which another isolate would not see.
       factory: databaseFactoryFfiNoIsolate,
     );
@@ -198,16 +229,21 @@ class AppHarness {
       'dev.fluttercommunity.plus/connectivity',
       'com.llfbandit.app_links/events',
       'dev.fluttercommunity.plus/connectivity_status',
+      'xyz.luan/audioplayers.global',
+      'xyz.luan/audioplayers.global/events',
+      'xyz.luan/audioplayers',
     ]) {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         MethodChannel(channel),
         (MethodCall call) async => null,
       );
     }
-    // Thumbnails keep their cache in a temporary folder.
+    // Thumbnails keep their cache, a database, in a temporary folder. One of its
+    // own: tests run at the same time, and one must not take it from another.
+    final String temporary = temporaryFolder('zentro_app_cache');
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
-      (MethodCall call) async => Directory.systemTemp.path,
+      (MethodCall call) async => temporary,
     );
     await tester.runAsync(() => SettingsRepository(database.settings).save(settings));
     final FakeCatalog catalog = FakeCatalog();

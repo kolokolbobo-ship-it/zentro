@@ -318,7 +318,7 @@ class LocalPlaylist {
     this.createdAt,
     this.updatedAt,
     this.itemCount = 0,
-    this.thumbnailUrl = '',
+    this.covers = const <String>[],
   });
 
   final String id;
@@ -328,7 +328,9 @@ class LocalPlaylist {
   final DateTime? createdAt;
   final DateTime? updatedAt;
   final int itemCount;
-  final String thumbnailUrl;
+
+  /// Pictures of the first four videos.
+  final List<String> covers;
 }
 
 class HistoryEntry {

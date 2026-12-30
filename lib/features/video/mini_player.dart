@@ -9,6 +9,7 @@ import '../../app/providers.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/youtube/models.dart';
 import '../../design/tokens.dart';
+import '../../playback/play_queue.dart';
 import '../../playback/player_controller.dart';
 import '../../playback/player_view.dart';
 
@@ -70,8 +71,9 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
   @override
   Widget build(BuildContext context) {
     final PlaybackController controller = ref.watch(playbackControllerProvider);
+    final PlayQueue queue = ref.watch(playQueueProvider);
     return ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge(<Listenable>[controller, queue]),
       builder: (BuildContext context, Widget? _) {
         final PlaybackSnapshot snapshot = controller.snapshot;
         final String? videoId = snapshot.videoId;
@@ -162,6 +164,13 @@ class _MiniPlayerOverlayState extends ConsumerState<MiniPlayerOverlay> {
                                     ),
                                     visualDensity: VisualDensity.compact,
                                   ),
+                                  if (!queue.isEmpty)
+                                    IconButton(
+                                      tooltip: strings.queueNext,
+                                      onPressed: () => unawaited(queue.next()),
+                                      icon: Icon(Icons.skip_next_rounded, color: c.text, size: 20),
+                                      visualDensity: VisualDensity.compact,
+                                    ),
                                   IconButton(
                                     tooltip: strings.closeMiniPlayer,
                                     onPressed: () => unawaited(controller.stopAndClear()),

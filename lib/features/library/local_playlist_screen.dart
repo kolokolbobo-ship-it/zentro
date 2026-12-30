@@ -11,9 +11,11 @@ import '../../data/repositories/library_repository.dart';
 import '../../data/youtube/models.dart';
 import '../../design/components.dart';
 import '../../design/tokens.dart';
+import '../../playback/play_queue.dart';
 import '../common/actions.dart';
 import '../common/playlist_sheet.dart';
 import '../common/video_row.dart';
+import '../downloads/download_all_sheet.dart';
 
 final _localPlaylistProvider = FutureProvider.autoDispose
     .family<({LocalPlaylist? playlist, List<Video> videos}), String>((Ref ref, String id) async {
@@ -110,35 +112,121 @@ class LocalPlaylistScreen extends ConsumerWidget {
           if (value.videos.isEmpty) {
             return ZEmptyState(icon: Icons.playlist_remove_rounded, title: strings.playlistEmpty);
           }
-          return ListView.builder(
-            padding: const EdgeInsets.only(bottom: ZSpace.xxl),
-            itemCount: value.videos.length + 1,
-            itemBuilder: (BuildContext context, int row) {
-              if (row == 0) {
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.xs, ZSpace.lg, ZSpace.xs),
-                  child: Text(
-                    videoCountLabel(strings, value.videos.length),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                );
-              }
-              final Video video = value.videos[row - 1];
-              if (video.title.isEmpty) ref.read(videoDetailsLoaderProvider).request(video.id);
-              return VideoListRow(
-                video: video,
-                index: row,
-                removeTooltip: strings.removeFromPlaylist,
-                onTap: () => context.push('/watch/${video.id}'),
-                onRemove: () => unawaited(
-                  ref.read(libraryRepositoryProvider).removeFromPlaylist(playlistId, video.id),
-                ),
-                onMore: () => showVideoActions(context: context, ref: ref, video: video),
-              );
-            },
-          );
+          return _CollectionItems(playlistId: playlistId, videos: value.videos);
         },
       ),
+    );
+  }
+}
+
+/// The videos of a collection, in the order somebody gave them.
+class _CollectionItems extends ConsumerStatefulWidget {
+  const _CollectionItems({required this.playlistId, required this.videos});
+
+  final String playlistId;
+  final List<Video> videos;
+
+  @override
+  ConsumerState<_CollectionItems> createState() => _CollectionItemsState();
+}
+
+class _CollectionItemsState extends ConsumerState<_CollectionItems> {
+  /// Shown at once; the database follows.
+  late List<Video> _videos = widget.videos;
+
+  @override
+  void didUpdateWidget(_CollectionItems old) {
+    super.didUpdateWidget(old);
+    _videos = widget.videos;
+  }
+
+  void _move(int from, int to) {
+    setState(() {
+      _videos = <Video>[..._videos];
+      _videos.insert(to, _videos.removeAt(from));
+    });
+    unawaited(
+      ref.read(libraryRepositoryProvider).reorderPlaylist(widget.playlistId, <String>[
+        for (final Video v in _videos) v.id,
+      ]),
+    );
+  }
+
+  /// What waited in the queue stays there and plays after the collection.
+  Future<void> _playAll() async {
+    final PlayQueue queue = ref.read(playQueueProvider);
+    final Video first = _videos.first;
+    await queue.addAll(_videos, next: true);
+    await queue.play(first);
+    if (mounted) unawaited(context.push('/watch/${first.id}'));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppStrings strings = context.strings;
+    return CustomScrollView(
+      slivers: <Widget>[
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(ZSpace.lg, ZSpace.xs, ZSpace.lg, ZSpace.sm),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(videoCountLabel(strings, _videos.length), style: Theme.of(context).textTheme.bodySmall),
+                const SizedBox(height: ZSpace.sm),
+                Wrap(
+                  spacing: ZSpace.sm,
+                  runSpacing: ZSpace.sm,
+                  children: <Widget>[
+                    FilledButton.icon(
+                      key: const ValueKey<String>('play-all'),
+                      onPressed: () => unawaited(_playAll()),
+                      icon: const Icon(Icons.play_arrow_rounded),
+                      label: Text(strings.playAll),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey<String>('download-all'),
+                      onPressed: () => showDownloadAllSheet(context: context, ref: ref, videos: _videos),
+                      icon: const Icon(Icons.download_rounded),
+                      label: Text(strings.downloadAll),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverReorderableList(
+          itemCount: _videos.length,
+          onReorderItem: _move,
+          itemBuilder: (BuildContext context, int i) {
+            final Video video = _videos[i];
+            if (video.title.isEmpty) ref.read(videoDetailsLoaderProvider).request(video.id);
+            return Material(
+              key: ValueKey<String>('item-${video.id}'),
+              color: Colors.transparent,
+              child: Row(
+                children: <Widget>[
+                  Expanded(
+                    child: VideoListRow(
+                      video: video,
+                      index: i + 1,
+                      removeTooltip: strings.removeFromPlaylist,
+                      onTap: () => context.push('/watch/${video.id}'),
+                      onRemove: () => unawaited(
+                        ref.read(libraryRepositoryProvider).removeFromPlaylist(widget.playlistId, video.id),
+                      ),
+                      onMore: () => showVideoActions(context: context, ref: ref, video: video),
+                    ),
+                  ),
+                  ZDragHandle(index: i),
+                ],
+              ),
+            );
+          },
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: ZSpace.xxl)),
+      ],
     );
   }
 }

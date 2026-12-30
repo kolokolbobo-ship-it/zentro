@@ -56,6 +56,8 @@ class BackupService {
     'playlist_items': <String>['playlist_id', 'video_id', 'position', 'added_at'],
     'search_history': <String>['query', 'use_count', 'last_used_at'],
     'interest_seeds': <String>['source', 'kind', 'key', 'title', 'weight', 'signals', 'created_at'],
+    'play_queue': <String>['video_id', 'position'],
+    'channel_speeds': <String>['channel_id', 'rate', 'updated_at'],
   };
 
   Future<String> exportJson() async {
@@ -170,6 +172,7 @@ class BackupService {
       // Children first to satisfy foreign keys. Downloads are deliberately
       // not backed up: their files live in this device's private storage.
       for (final String table in <String>[
+        'play_queue',
         'playlist_items',
         'history',
         'likes',
@@ -182,6 +185,7 @@ class BackupService {
         'videos',
         'channels',
         'interest_seeds',
+        'channel_speeds',
       ]) {
         await txn.delete(table);
       }
@@ -195,9 +199,11 @@ class BackupService {
         'blocked_categories',
         'dismissed_videos',
         'subscriptions',
+        'play_queue',
         'playlist_items',
         'search_history',
         'interest_seeds',
+        'channel_speeds',
       ]) {
         final Batch batch = txn.batch();
         for (final Map<String, Object?> row in rows[table] ?? const <Map<String, Object?>>[]) {

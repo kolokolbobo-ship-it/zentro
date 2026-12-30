@@ -389,6 +389,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                           ),
                         ),
                         Divider(height: ZSpace.lg, color: c.border),
+                        _SettingRow(
+                          title: context.strings.speedDefault,
+                          description: context.strings.speedDefaultHint,
+                          control: _CodePicker(
+                            key: const ValueKey<String>('default-speed'),
+                            value: '${settings.defaultSpeed}',
+                            entries: <String, String>{
+                              for (final double v in <double>{0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, settings.defaultSpeed})
+                                '$v': formatSpeed(v, settings.languageCode),
+                            },
+                            onChanged: (String v) => _apply(
+                              () => ref.read(settingsControllerProvider.notifier).setDefaultSpeed(double.parse(v)),
+                            ),
+                          ),
+                        ),
+                        Divider(height: ZSpace.lg, color: c.border),
                         SwitchListTile.adaptive(
                           contentPadding: EdgeInsets.zero,
                           value: settings.preload,

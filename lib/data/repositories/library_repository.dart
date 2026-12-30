@@ -83,6 +83,35 @@ class LibraryRepository {
       _write(_library.deletePlaylist(id));
   Future<bool> addToPlaylist(String playlistId, Video video) =>
       _write(_library.addToPlaylist(playlistId, video));
+  /// Puts every group of videos into its collection, which is made when [id] is
+  /// null. Call the result to take it all back.
+  Future<Future<void> Function()> fillCollections(List<({String? id, String name, List<Video> videos})> groups) async {
+    final List<String> made = <String>[];
+    final List<(String, List<String>)> added = <(String, List<String>)>[];
+    Future<void> fill() async {
+      for (final ({String? id, String name, List<Video> videos}) group in groups) {
+        String? id = group.id;
+        if (id == null) made.add(id = (await _library.createPlaylist(name: group.name)).id);
+        added.add((id, await _library.addAllToPlaylist(id, group.videos)));
+      }
+    }
+
+    Future<void> undo() async {
+      for (final (String id, List<String> videos) in added) {
+        for (final String video in videos) {
+          await _library.removeFromPlaylist(id, video);
+        }
+      }
+      for (final String id in made) {
+        // Unless something else was put into it since.
+        if ((await _library.playlistItems(id)).isEmpty) await _library.deletePlaylist(id);
+      }
+    }
+
+    await _write(fill());
+    return () => _write(undo());
+  }
+
   Future<void> removeFromPlaylist(String playlistId, String videoId) =>
       _write(_library.removeFromPlaylist(playlistId, videoId));
   Future<void> clearPlaylist(String playlistId) =>

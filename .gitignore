@@ -63,3 +63,4 @@ dist/
 *.apk
 *.aab
 
+android/.kotlin/

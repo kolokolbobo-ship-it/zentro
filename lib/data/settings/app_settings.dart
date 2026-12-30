@@ -21,6 +21,7 @@ class AppSettings {
     this.bestQualityAtStart = false,
     this.preload = true,
     this.usePiped = false,
+    this.defaultSpeed = 1,
     this.invidiousServers = const <String>[],
   });
 
@@ -61,6 +62,9 @@ class AppSettings {
   /// Load the beginning of a video when somebody points at it.
   final bool preload;
 
+  /// The speed for channels without one of their own.
+  final double defaultSpeed;
+
   /// Whether Piped takes part as a source.
   final bool usePiped;
 
@@ -82,6 +86,7 @@ class AppSettings {
     bool? bestQualityAtStart,
     bool? preload,
     bool? usePiped,
+    double? defaultSpeed,
     List<String>? invidiousServers,
   }) {
     return AppSettings(
@@ -99,6 +104,7 @@ class AppSettings {
       bestQualityAtStart: bestQualityAtStart ?? this.bestQualityAtStart,
       preload: preload ?? this.preload,
       usePiped: usePiped ?? this.usePiped,
+      defaultSpeed: defaultSpeed ?? this.defaultSpeed,
       invidiousServers: invidiousServers ?? this.invidiousServers,
     );
   }

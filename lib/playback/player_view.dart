@@ -2,17 +2,22 @@ import 'dart:async';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:media_kit_video/media_kit_video.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 
+import '../app/providers.dart';
 import '../core/constants.dart';
 import '../core/formatters.dart';
 import '../core/l10n/app_strings.dart';
 import '../design/tokens.dart';
+import '../features/video/playback_cards.dart';
 import '../features/video/zetti_loading_overlay.dart';
 import '../playback/playback_models.dart';
 import '../playback/player_controller.dart';
+import '../playback/sleep_timer.dart';
+import 'audio_handler.dart';
 import 'sources/source_utils.dart';
 
 /// Zentro's player surface. It renders the MediaKit video texture and a fully
@@ -44,6 +49,10 @@ class PlayerView extends StatefulWidget {
   final bool showZetti;
   final bool zettiSoundEnabled;
 
+  /// Stands in for the picture in widget tests, which have no libmpv.
+  @visibleForTesting
+  static Widget? testPicture;
+
   @override
   State<PlayerView> createState() => _PlayerViewState();
 }
@@ -56,6 +65,7 @@ class _PlayerViewState extends State<PlayerView> {
 
   bool _draggingSeek = false;
   double _dragSeconds = 0;
+  bool _boosting = false;
   double _dragStartVolume = 100;
   double _dragStartBrightness = 1;
   double _brightness = 1;
@@ -83,6 +93,7 @@ class _PlayerViewState extends State<PlayerView> {
     _hideTimer?.cancel();
     _feedbackTimer?.cancel();
     widget.controller.removeListener(_onControllerUpdate);
+    if (_boosting) unawaited(widget.controller.setBoost(false));
     if (_brightnessTouched) {
       unawaited(ScreenBrightness().resetApplicationScreenBrightness().catchError((Object _) {}));
     }
@@ -156,6 +167,24 @@ class _PlayerViewState extends State<PlayerView> {
     } else {
       widget.onToggleFullscreen();
     }
+  }
+
+  void _startBoost() {
+    final PlaybackSnapshot snapshot = widget.controller.snapshot;
+    if (snapshot.isLive || !snapshot.isPlaying) return;
+    _hideTimer?.cancel();
+    setState(() {
+      _boosting = true;
+      _controlsVisible = false;
+    });
+    unawaited(HapticFeedback.selectionClick());
+    unawaited(widget.controller.setBoost(true));
+  }
+
+  void _endBoost() {
+    if (!_boosting) return;
+    setState(() => _boosting = false);
+    unawaited(widget.controller.setBoost(false));
   }
 
   void _onHorizontalDragStart(DragStartDetails details) {
@@ -264,11 +293,12 @@ class _PlayerViewState extends State<PlayerView> {
         if (widget.pip) {
           return ColoredBox(
             color: Colors.black,
-            child: Video(
+            child: PlayerView.testPicture ?? Video(
               controller: widget.controller.videoController,
               controls: NoVideoControls,
               fit: _boxFit(snapshot.fit),
               fill: Colors.black,
+              pauseUponEnteringBackgroundMode: pausesInBackground(),
               wakelock: false,
             ),
           );
@@ -280,11 +310,12 @@ class _PlayerViewState extends State<PlayerView> {
             fit: StackFit.expand,
             children: <Widget>[
               Center(
-                child: Video(
+                child: PlayerView.testPicture ?? Video(
                   controller: widget.controller.videoController,
                   controls: NoVideoControls,
                   fit: _boxFit(snapshot.fit),
                   fill: Colors.black,
+                  pauseUponEnteringBackgroundMode: pausesInBackground(),
                   wakelock: true,
                   subtitleViewConfiguration: const SubtitleViewConfiguration(
                     style: TextStyle(
@@ -312,6 +343,9 @@ class _PlayerViewState extends State<PlayerView> {
                       behavior: HitTestBehavior.opaque,
                       onTap: _toggleControls,
                       onDoubleTapDown: (TapDownDetails details) => _doubleTap(details, width),
+                      onLongPressStart: (LongPressStartDetails _) => _startBoost(),
+                      onLongPressEnd: (LongPressEndDetails _) => _endBoost(),
+                      onLongPressCancel: _endBoost,
                       onHorizontalDragStart: _onHorizontalDragStart,
                       onHorizontalDragUpdate: (DragUpdateDetails details) =>
                           _onHorizontalDragUpdate(details, width),
@@ -435,7 +469,15 @@ class _PlayerViewState extends State<PlayerView> {
             ),
           ),
         ),
-        if (_draggingSeek)
+        if (_boosting)
+          Align(
+            alignment: const Alignment(0, -0.75),
+            child: _FeedbackChip(
+              icon: Icons.fast_forward_rounded,
+              text: formatSpeed(snapshot.playingRate, context.strings.languageCode),
+            ),
+          )
+        else if (_draggingSeek)
           Center(
             child: _FeedbackChip(
               icon: Icons.fast_forward_rounded,
@@ -680,10 +722,11 @@ class _BottomBar extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   child: Text(
-                    snapshot.speedLabel,
+                    formatSpeed(snapshot.playingRate, strings.languageCode),
                     style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
                   ),
                 ),
+              _SleepButton(onTap: onOpenSettings),
               _FlatIconButton(
                 icon: Icons.tune_rounded,
                 tooltip: strings.playerSettings,
@@ -698,6 +741,52 @@ class _BottomBar extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The time that is left on the sleep timer. Shown only while it runs: it is
+/// set in the panel of the player.
+class _SleepButton extends ConsumerWidget {
+  const _SleepButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final SleepTimer timer = ref.watch(sleepTimerProvider);
+    return ListenableBuilder(
+      listenable: timer,
+      builder: (BuildContext context, Widget? _) {
+        if (!timer.isActive) return const SizedBox.shrink();
+        final AppStrings strings = context.strings;
+        if (timer.isUntilEnd) {
+          return _FlatIconButton(
+            icon: Icons.bedtime_rounded,
+            tooltip: '${strings.sleepTimer}: ${strings.sleepUntilEnd}',
+            active: true,
+            onTap: onTap,
+          );
+        }
+        return Tooltip(
+          message: strings.sleepTimer,
+          child: TextButton.icon(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: ZSpace.xs),
+              minimumSize: const Size(0, 36),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            icon: const Icon(Icons.bedtime_rounded, size: 15),
+            label: Text(
+              sleepLabel(strings, timer) ?? '',
+              maxLines: 1,
+              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -860,19 +949,9 @@ class _PlayerSettingsSheet extends StatelessWidget {
                               const SizedBox(height: ZSpace.md),
                             ],
                             if (!audioOnly) ...<Widget>[
-                            _SectionTitle(strings.playbackSpeed),
-                            Wrap(
-                              spacing: ZSpace.xs,
-                              runSpacing: ZSpace.xs,
-                              children: <Widget>[
-                                for (final double rate in <double>[0.5, 0.75, 1, 1.25, 1.5, 1.75, 2])
-                                  _ChoiceChip(
-                                    label: rate == 1 ? strings.speedNormal : '${rate}x',
-                                    selected: (snapshot.rate - rate).abs() < 0.01,
-                                    onTap: () => unawaited(controller.setRate(rate)),
-                                  ),
-                              ],
-                            ),
+                            const SpeedCard(),
+                            const SizedBox(height: ZSpace.xs),
+                            const SleepCard(),
                             const SizedBox(height: ZSpace.md),
                             _SectionTitle(strings.videoFit),
                             Wrap(

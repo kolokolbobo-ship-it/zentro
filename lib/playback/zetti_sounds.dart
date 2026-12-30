@@ -1,5 +1,52 @@
+import 'dart:io';
+import 'dart:math' as math;
+
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:media_kit/media_kit.dart' show Media, Player, PlaylistMode;
+
+/// Plays one sound at a time from the assets.
+abstract class _Speaker {
+  /// On Linux `audioplayers` needs GStreamer and the right set of its plugins,
+  /// which many systems do not have. The player of the videos is there anyway.
+  /// Tests have neither, and answer for `audioplayers` only.
+  factory _Speaker() => Platform.isLinux && !Platform.environment.containsKey('FLUTTER_TEST')
+      ? _MpvSpeaker()
+      : _PlainSpeaker();
+
+  Future<void> play(String asset, {required double volume, bool loop = false});
+  Future<void> stop();
+}
+
+class _PlainSpeaker implements _Speaker {
+  final AudioPlayer _player = AudioPlayer();
+
+  @override
+  Future<void> play(String asset, {required double volume, bool loop = false}) async {
+    if (loop) await _player.setReleaseMode(ReleaseMode.loop);
+    await _player.setVolume(volume);
+    await _player.play(AssetSource(asset));
+  }
+
+  @override
+  Future<void> stop() => _player.stop();
+}
+
+class _MpvSpeaker implements _Speaker {
+  /// Made for the first sound: a player is not free.
+  Player? _player;
+
+  @override
+  Future<void> play(String asset, {required double volume, bool loop = false}) async {
+    final Player player = _player ??= Player();
+    await player.setPlaylistMode(loop ? PlaylistMode.single : PlaylistMode.none);
+    // The scale of mpv is cubic, the one of `audioplayers` is linear.
+    await player.setVolume(100 * math.pow(volume, 1 / 3).toDouble());
+    await player.open(Media('asset:///assets/$asset'));
+  }
+
+  @override
+  Future<void> stop() async => _player?.stop();
+}
 
 /// Zetti's sound service: one looping dance tune plus one-shot effects,
 /// all synthesized assets bundled with the app (see
@@ -12,14 +59,11 @@ class ZettiSounds {
 
   static final ZettiSounds instance = ZettiSounds._();
 
-  final AudioPlayer _music = AudioPlayer();
-  final AudioPlayer _sfx = AudioPlayer();
-  AudioPlayer? _voice;
+  final _Speaker _music = _Speaker();
+  final _Speaker _sfx = _Speaker();
+  _Speaker? _voice;
 
   bool enabled = true;
-
-  @visibleForTesting
-  AudioPlayer? get voice => _voice;
 
   bool _musicOn = false;
   int _turn = 0;
@@ -33,9 +77,7 @@ class ZettiSounds {
     if (!enabled || _musicOn) return;
     _musicOn = true;
     try {
-      await _music.setReleaseMode(ReleaseMode.loop);
-      await _music.setVolume(0.22);
-      await _music.play(AssetSource('audio/dance-melody.wav'));
+      await _music.play('audio/dance-melody.wav', volume: 0.22, loop: true);
     } catch (_) {
       _musicOn = false;
     }
@@ -64,12 +106,11 @@ class ZettiSounds {
     final int turn = ++_turn;
     final String voice = languageCode == 'ru' ? 'ru' : 'en';
     try {
-      final AudioPlayer player = _voice ??= AudioPlayer();
+      final _Speaker player = _voice ??= _Speaker();
       await player.stop();
-      await player.setVolume(0.9);
       // Stopped, or asked for another line, while the player was getting ready.
       if (turn != _turn) return;
-      await player.play(AssetSource('audio/${line.asset}_$voice.wav'));
+      await player.play('audio/${line.asset}_$voice.wav', volume: 0.9);
     } catch (_) {
       // As above: the line is on the screen too.
     }
@@ -79,8 +120,7 @@ class ZettiSounds {
     if (!enabled) return;
     try {
       await _sfx.stop();
-      await _sfx.setVolume(volume);
-      await _sfx.play(AssetSource(asset));
+      await _sfx.play(asset, volume: volume);
     } catch (_) {
       // Audio is best-effort decoration; never surface failures.
     }

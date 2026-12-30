@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +13,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../data/repositories/library_repository.dart';
 import '../../data/youtube/models.dart';
 import '../../design/tokens.dart';
+import '../../playback/play_queue.dart';
 import '../downloads/download_sheet.dart';
 import 'playlist_sheet.dart';
 
@@ -144,6 +147,7 @@ Future<void> notInterestedVideo({
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(context.strings.notInterestedToast),
+      persist: false,
       action: SnackBarAction(
         label: context.strings.undo,
         onPressed: () async {
@@ -151,6 +155,21 @@ Future<void> notInterestedVideo({
           feed.state++;
         },
       ),
+    ),
+  );
+}
+
+/// Puts [video] into the play queue, right after the current one or last.
+void queueVideo({required BuildContext context, required WidgetRef ref, required Video video, required bool next}) {
+  final PlayQueue queue = ref.read(playQueueProvider);
+  unawaited(next ? queue.playNext(video) : queue.add(video));
+  ScaffoldMessenger.of(context)
+      ..removeCurrentSnackBar()
+      ..showSnackBar(
+    SnackBar(
+      content: Text(context.strings.queueAdded),
+      persist: false,
+      action: SnackBarAction(label: context.strings.undo, onPressed: () => unawaited(queue.remove(video.id))),
     ),
   );
 }
@@ -178,6 +197,22 @@ Future<void> showVideoActions({
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.queue_play_next_rounded),
+                title: Text(strings.queuePlayNext),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  queueVideo(context: context, ref: ref, video: video, next: true);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.queue_rounded),
+                title: Text(strings.queueAdd),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  queueVideo(context: context, ref: ref, video: video, next: false);
+                },
+              ),
               ListTile(
                 leading: Icon(
                   liked ? Icons.thumb_up_rounded : Icons.thumb_up_outlined,

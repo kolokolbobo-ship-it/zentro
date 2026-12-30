@@ -305,28 +305,38 @@ class LibraryDao {
   Future<List<LocalPlaylist>> playlists() async {
     final List<Map<String, Object?>> rows = await _db.rawQuery('''
       SELECT p.*,
-        (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS item_count,
-        (SELECT v.thumbnail_url FROM playlist_items i
-           JOIN videos v ON v.id = i.video_id
-           WHERE i.playlist_id = p.id
-           ORDER BY i.position ASC LIMIT 1) AS thumbnail_url
+        (SELECT COUNT(*) FROM playlist_items i WHERE i.playlist_id = p.id) AS item_count
       FROM playlists p
       ORDER BY p.is_system DESC, p.updated_at DESC
     ''');
-    return rows
-        .map(
-          (Map<String, Object?> row) => LocalPlaylist(
-            id: row['id'] as String,
-            name: row['name'] as String,
-            description: (row['description'] as String?) ?? '',
-            isSystem: (row['is_system'] as int?) == 1,
-            createdAt: DateTime.fromMillisecondsSinceEpoch((row['created_at'] as int?) ?? 0),
-            updatedAt: DateTime.fromMillisecondsSinceEpoch((row['updated_at'] as int?) ?? 0),
-            itemCount: (row['item_count'] as int?) ?? 0,
-            thumbnailUrl: (row['thumbnail_url'] as String?) ?? '',
-          ),
-        )
-        .toList(growable: false);
+    // One question for each: Android 10 has no window functions.
+    final Batch batch = _db.batch();
+    for (final Map<String, Object?> row in rows) {
+      batch.rawQuery(
+        '''
+        SELECT v.thumbnail_url FROM playlist_items i JOIN videos v ON v.id = i.video_id
+        WHERE i.playlist_id = ? AND v.thumbnail_url <> '' ORDER BY i.position LIMIT 4
+        ''',
+        <Object?>[row['id']],
+      );
+    }
+    final List<Object?> covers = await batch.commit();
+    return <LocalPlaylist>[
+      for (final (int i, Map<String, Object?> row) in rows.indexed)
+        LocalPlaylist(
+          id: row['id'] as String,
+          name: row['name'] as String,
+          description: (row['description'] as String?) ?? '',
+          isSystem: (row['is_system'] as int?) == 1,
+          createdAt: DateTime.fromMillisecondsSinceEpoch((row['created_at'] as int?) ?? 0),
+          updatedAt: DateTime.fromMillisecondsSinceEpoch((row['updated_at'] as int?) ?? 0),
+          itemCount: (row['item_count'] as int?) ?? 0,
+          covers: <String>[
+            for (final Object? cover in covers[i]! as List<Object?>)
+              (cover! as Map<Object?, Object?>)['thumbnail_url']! as String,
+          ],
+        ),
+    ];
   }
 
   Future<LocalPlaylist> createPlaylist({
@@ -397,6 +407,46 @@ class LibraryDao {
       );
     }
     return inserted > 0;
+  }
+
+  /// Adds many at once, in their order. Returns those that were not there.
+  Future<List<String>> addAllToPlaylist(String playlistId, List<Video> videos) async {
+    await _videos.upsertAll(videos);
+    return _db.transaction((Transaction txn) async {
+      final int now = DateTime.now().millisecondsSinceEpoch;
+      int position =
+          Sqflite.firstIntValue(
+            await txn.rawQuery(
+              'SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_items WHERE playlist_id = ?',
+              <Object?>[playlistId],
+            ),
+          ) ??
+          0;
+      final Set<String> there = <String>{
+        for (final Map<String, Object?> row in await txn.query(
+          'playlist_items',
+          columns: <String>['video_id'],
+          where: 'playlist_id = ?',
+          whereArgs: <Object?>[playlistId],
+        ))
+          row['video_id']! as String,
+      };
+      final List<String> added = <String>[];
+      final Batch batch = txn.batch();
+      for (final Video video in videos) {
+        if (!there.add(video.id)) continue;
+        added.add(video.id);
+        batch.insert('playlist_items', <String, Object?>{
+          'playlist_id': playlistId,
+          'video_id': video.id,
+          'position': position++,
+          'added_at': now,
+        });
+      }
+      batch.update('playlists', <String, Object?>{'updated_at': now}, where: 'id = ?', whereArgs: <Object?>[playlistId]);
+      await batch.commit(noResult: true);
+      return added;
+    });
   }
 
   Future<void> removeFromPlaylist(String playlistId, String videoId) async {

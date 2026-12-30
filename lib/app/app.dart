@@ -25,6 +25,28 @@ class ZentroApp extends ConsumerStatefulWidget {
 }
 
 class _ZentroAppState extends ConsumerState<ZentroApp> {
+  final GlobalKey<ScaffoldMessengerState> _messenger = GlobalKey<ScaffoldMessengerState>();
+  StreamSubscription<Video>? _skipped;
+
+  @override
+  void initState() {
+    super.initState();
+    _skipped = ref.read(playQueueProvider).skipped.listen((Video video) {
+      final ScaffoldMessengerState? messenger = _messenger.currentState;
+      if (messenger == null) return;
+      final AppStrings strings = stringsForLocale(ref.read(settingsControllerProvider).languageCode);
+      messenger.showSnackBar(
+        SnackBar(content: Text(strings.queueSkipped(video.title.isEmpty ? strings.video : video.title))),
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_skipped?.cancel());
+    super.dispose();
+  }
+
   ThemeMode _themeMode(ThemePreference preference) {
     return switch (preference) {
       ThemePreference.system => ThemeMode.system,
@@ -36,6 +58,13 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
   @override
   Widget build(BuildContext context) {
     final AppSettings settings = ref.watch(settingsControllerProvider);
+    ref.watch(speedMemoryProvider);
+    ref.watch(sleepTimerProvider);
+    ref.watch(playQueueProvider);
+    ref.listen<double>(
+      settingsControllerProvider.select((AppSettings s) => s.defaultSpeed),
+      (double? _, double _) => ref.read(speedMemoryProvider).defaultChanged(),
+    );
     ref.listen<String>(
       settingsControllerProvider.select((AppSettings s) => s.spokenLanguage),
       (String? _, String next) => ref.read(playbackControllerProvider).audioLanguage = next,
@@ -73,6 +102,7 @@ class _ZentroAppState extends ConsumerState<ZentroApp> {
   Widget _app(AppSettings settings) {
     return MaterialApp.router(
       title: appName,
+      scaffoldMessengerKey: _messenger,
       debugShowCheckedModeBanner: false,
       locale: Locale(settings.languageCode),
       supportedLocales: <Locale>[for (final String code in supportedLanguages.keys) Locale(code)],

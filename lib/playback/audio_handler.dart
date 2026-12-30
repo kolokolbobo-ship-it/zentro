@@ -3,12 +3,19 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 
 import '../../data/youtube/models.dart';
+import '../core/constants.dart';
+import 'play_queue.dart';
 import 'playback_models.dart';
 import 'player_controller.dart';
 
 /// The handler created by `AudioService.init` on Android, if any. Settings
 /// use it to enable/disable background playback at runtime.
 PlaybackAudioHandler? activeAudioHandler;
+
+/// Whether a video on the screen stops when the screen goes dark or another app
+/// comes to the front. The picture would do that by itself, whatever the
+/// settings say about playing in the background.
+bool pausesInBackground({bool? onPhone}) => (onPhone ?? isAndroid) && !(activeAudioHandler?.enabled ?? false);
 
 /// Bridges the app-wide [PlaybackController] to the Android MediaSession:
 /// lock-screen controls, media notification (which also serves as the
@@ -24,6 +31,20 @@ class PlaybackAudioHandler extends BaseAudioHandler {
   final PlaybackController _controller;
 
   bool enabled;
+
+  PlayQueue? _queue;
+
+  /// With videos waiting, the buttons of the notification change the video;
+  /// without them they move ten seconds, as before.
+  set queue(PlayQueue? value) {
+    _queue?.removeListener(_onQueue);
+    _queue = value;
+    value?.addListener(_onQueue);
+  }
+
+  void _onQueue() => _sync(force: true);
+
+  (AudioProcessingState, bool)? _told;
   Video? _metadata;
   String? _mediaId;
   DateTime _lastSync = DateTime.fromMillisecondsSinceEpoch(0);
@@ -66,12 +87,36 @@ class PlaybackAudioHandler extends BaseAudioHandler {
 
   void _sync({bool force = false}) {
     if (!enabled) return;
-    final DateTime now = DateTime.now();
-    if (!force && now.difference(_lastSync) < const Duration(milliseconds: 250)) return;
-    _lastSync = now;
-
     final PlaybackSnapshot snapshot = _controller.snapshot;
     final String? videoId = snapshot.videoId;
+    final PlayQueue? queue = _queue;
+    // Between two videos Android must go on taking this for playback: once the
+    // service is not in the foreground, it may not come back by itself.
+    final bool between =
+        videoId != null &&
+        queue != null &&
+        (queue.isAdvancing && !snapshot.hasError || snapshot.isEnded && queue.willFollow(videoId));
+    final AudioProcessingState processing = between
+        ? AudioProcessingState.loading
+        : switch (snapshot.status) {
+            PlaybackStatus.error => AudioProcessingState.error,
+            PlaybackStatus.loading => AudioProcessingState.loading,
+            PlaybackStatus.buffering => AudioProcessingState.buffering,
+            PlaybackStatus.ended => AudioProcessingState.completed,
+            _ => AudioProcessingState.ready,
+          };
+    final bool playing = snapshot.isPlaying || between;
+    final DateTime now = DateTime.now();
+    // A change of state is always told, or the last one could get lost.
+    if (!force &&
+        _told == (processing, playing) &&
+        videoId == _mediaId &&
+        now.difference(_lastSync) < const Duration(milliseconds: 250)) {
+      return;
+    }
+    _lastSync = now;
+    _told = (processing, playing);
+
     if (videoId != _mediaId) {
       _mediaId = videoId;
       if (videoId == null) {
@@ -85,14 +130,6 @@ class PlaybackAudioHandler extends BaseAudioHandler {
       }
     }
 
-    final AudioProcessingState processing = switch (snapshot.status) {
-      PlaybackStatus.error => AudioProcessingState.error,
-      PlaybackStatus.loading => AudioProcessingState.loading,
-      PlaybackStatus.buffering => AudioProcessingState.buffering,
-      PlaybackStatus.ended => AudioProcessingState.completed,
-      _ => AudioProcessingState.ready,
-    };
-    final bool playing = snapshot.isPlaying;
     playbackState.add(
       playbackState.value.copyWith(
         processingState: processing,
@@ -116,7 +153,7 @@ class PlaybackAudioHandler extends BaseAudioHandler {
         },
         updatePosition: snapshot.position,
         bufferedPosition: snapshot.buffered,
-        speed: snapshot.rate,
+        speed: snapshot.playingRate,
         errorCode: snapshot.hasError ? 1 : null,
       ),
     );
@@ -142,10 +179,18 @@ class PlaybackAudioHandler extends BaseAudioHandler {
   }
 
   @override
-  Future<void> skipToPrevious() => _controller.seekBy(const Duration(seconds: -10));
+  Future<void> skipToPrevious() async {
+    final PlayQueue? queue = _queue;
+    if (queue == null || queue.isEmpty && !queue.canGoBack) return _controller.seekBy(const Duration(seconds: -10));
+    await queue.previous();
+  }
 
   @override
-  Future<void> skipToNext() => _controller.seekBy(const Duration(seconds: 10));
+  Future<void> skipToNext() async {
+    final PlayQueue? queue = _queue;
+    if (queue == null || queue.isEmpty) return _controller.seekBy(const Duration(seconds: 10));
+    await queue.next();
+  }
 
   @override
   Future<void> stop() async {
@@ -162,6 +207,7 @@ class PlaybackAudioHandler extends BaseAudioHandler {
 
   void dispose() {
     _controller.removeListener(_sync);
+    queue = null;
     if (identical(activeAudioHandler, this)) activeAudioHandler = null;
   }
 }

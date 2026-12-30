@@ -1,3 +1,5 @@
+import '../youtube/models.dart';
+
 /// Guesses a topic from the words in a title or a search query.
 ///
 /// An import carries no category, so this is the only honest source of topics:
@@ -72,6 +74,16 @@ abstract final class TopicClassifier {
   ];
 
   static final RegExp _separator = RegExp(r"[^\p{L}\p{M}\p{N}\-']+", unicode: true);
+
+  /// The topic of the catalog when it is one of ours, otherwise a guess.
+  static String? ofVideo(Video video) {
+    final String? known = switch (video.categoryId) {
+      'news-politics' => 'news',
+      'film-animation' => 'movies',
+      final String? id => id,
+    };
+    return topicIds.contains(known) ? known : classify('${video.title} ${video.channelTitle}');
+  }
 
   /// The best matching topic, or null when nothing (or nothing decisive)
   /// matched. A tie means the words do not tell, so it is not a guess we make.

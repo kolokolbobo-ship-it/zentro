@@ -745,8 +745,10 @@ class ZErrorView extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: ZSpace.lg),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: ZSpace.sm,
+                runSpacing: ZSpace.sm,
                 children: <Widget>[
                   if (onRetry != null)
                     FilledButton.icon(
@@ -754,10 +756,8 @@ class ZErrorView extends StatelessWidget {
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: Text(strings.retry),
                     ),
-                  if (secondaryLabel != null && onSecondary != null) ...<Widget>[
-                    if (onRetry != null) const SizedBox(width: ZSpace.sm),
+                  if (secondaryLabel != null && onSecondary != null)
                     OutlinedButton(onPressed: onSecondary, child: Text(secondaryLabel!)),
-                  ],
                 ],
               ),
             ],

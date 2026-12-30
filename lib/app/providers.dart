@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -9,13 +11,19 @@ import '../data/repositories/settings_repository.dart';
 import '../data/repositories/video_details_loader.dart';
 import '../data/settings/app_settings.dart';
 import '../data/youtube/data_source.dart';
+import '../data/youtube/models.dart' show Video;
 import '../data/youtube/engine_data_source.dart';
 import '../data/youtube/fallback_data_source.dart';
 import '../data/youtube/piped_invidious_data_source.dart';
 import '../engine/zentro_engine.dart';
+import '../playback/audio_handler.dart';
+import '../playback/play_queue.dart';
 import '../playback/player_controller.dart';
 import '../playback/preloader.dart';
+import '../playback/sleep_timer.dart';
 import '../playback/source_manager.dart';
+import '../playback/speed_memory.dart';
+import '../playback/video_opener.dart';
 
 // -----------------------------------------------------------------------------
 // Infrastructure
@@ -88,7 +96,9 @@ final Provider<VideoDetailsLoader> videoDetailsLoaderProvider = Provider<VideoDe
 Future<void> refreshAfterImport(WidgetRef ref) async {
   final StateController<int> library = ref.read(libraryRevisionProvider.notifier);
   final StateController<int> feed = ref.read(recommendationsRevisionProvider.notifier);
+  final PlayQueue queue = ref.read(playQueueProvider);
   await ref.read(settingsControllerProvider.notifier).reload();
+  await queue.reload();
   library.state++;
   feed.state++;
 }
@@ -143,6 +153,65 @@ final Provider<PlaybackController> playbackControllerProvider = Provider<Playbac
     return controller;
   },
 );
+
+/// Gives every channel its own speed. Watched by the app itself, so that it
+/// also works with no watch page open.
+final Provider<SpeedMemory> speedMemoryProvider = Provider<SpeedMemory>((Ref ref) {
+  final AppDatabase database = ref.watch(databaseProvider);
+  final SpeedMemory memory = SpeedMemory(
+    player: ref.watch(playbackControllerProvider),
+    speeds: database.speeds,
+    channelOf: (String videoId) async => (await database.videos.get(videoId))?.channelId,
+    defaultSpeed: () => ref.read(settingsControllerProvider).defaultSpeed,
+  );
+  ref.onDispose(memory.dispose);
+  return memory;
+});
+
+final Provider<SleepTimer> sleepTimerProvider = Provider<SleepTimer>((Ref ref) {
+  final SleepTimer timer = SleepTimer()..attach(ref.watch(playbackControllerProvider));
+  ref.onDispose(timer.dispose);
+  return timer;
+});
+
+final Provider<VideoOpener> videoOpenerProvider = Provider<VideoOpener>(
+  (Ref ref) => VideoOpener(
+    player: ref.watch(playbackControllerProvider),
+    library: ref.watch(libraryRepositoryProvider),
+    downloads: ref.watch(databaseProvider).downloads,
+  ),
+);
+
+final Provider<PlayQueue> playQueueProvider = Provider<PlayQueue>((Ref ref) {
+  final LibraryRepository library = ref.watch(libraryRepositoryProvider);
+  final PlayQueue queue = PlayQueue(
+    player: ref.watch(playbackControllerProvider),
+    store: ref.watch(databaseProvider).queue,
+    sleep: ref.watch(sleepTimerProvider),
+    // Whoever fills a queue has asked for these videos, autoplay or not.
+    open: (String id) => ref.read(videoOpenerProvider).open(id, play: true),
+    onFinished: (String id, Duration duration) => library.updateProgress(id, duration, duration),
+    onProgress: (String id, Duration position, Duration duration) =>
+        unawaited(library.updateProgress(id, position, duration).catchError((Object _) {})),
+    onStarted: (Video video) async {
+      try {
+        // The queue may know no more than the id.
+        final Video known = await ref.read(databaseProvider).videos.get(video.id) ?? video;
+        activeAudioHandler?.updateMetadata(known);
+        await library.recordWatchStart(known);
+      } catch (_) {
+        // The video plays all the same.
+      }
+    },
+    isOnline: () => ref.read(isOnlineProvider),
+  );
+  activeAudioHandler?.queue = queue;
+  ref.onDispose(() {
+    activeAudioHandler?.queue = null;
+    queue.dispose();
+  });
+  return queue;
+});
 
 /// Whether the user liked [videoId] on this device.
 final isLikedProvider = FutureProvider.autoDispose.family<bool, String>((Ref ref, String id) {
@@ -199,6 +268,7 @@ class SettingsController extends StateNotifier<AppSettings> {
   Future<bool> setAudioLanguage(String value) => update(state.copyWith(audioLanguage: value));
   Future<bool> setBestQualityAtStart(bool value) => update(state.copyWith(bestQualityAtStart: value));
   Future<bool> setPreload(bool value) => update(state.copyWith(preload: value));
+  Future<bool> setDefaultSpeed(double value) => update(state.copyWith(defaultSpeed: value));
   Future<bool> setUsePiped(bool value) => update(state.copyWith(usePiped: value));
   Future<bool> setInvidiousServers(List<String> value) => update(state.copyWith(invidiousServers: value));
   Future<bool> resetRecommendationProfile() =>

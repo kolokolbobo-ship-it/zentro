@@ -105,7 +105,7 @@ void tourScreens(String name, Size size, {double scale = 1}) {
         for (final (int i, String tab) in <String>[
           strings.history,
           strings.liked,
-          strings.playlists,
+          strings.collections,
           strings.subscriptions,
           strings.downloaded,
         ].indexed) {
