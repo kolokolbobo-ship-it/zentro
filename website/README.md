@@ -75,7 +75,7 @@ fingerprint в `assetlinks.json` на релизный.
 ## Как работает загрузка
 
 `app.js` запрашивает `GET /repos/{repo}/releases/latest`, находит ассеты
-(`*.apk`, `*windows-setup.exe`, `*windows-portable.zip`), показывает версию
+(`*.apk`, `*.pkg.tar.zst`, `*linux-x64.tar.gz`), показывает версию
 и дату, а кнопки ведут на `browser_download_url`. Если ассета нет —
 кнопка неактивна и сайт честно пишет, что сборка не опубликована.
 Пока в `config.js` стоит `YOUR_USERNAME`, сайт показывает это же состояние

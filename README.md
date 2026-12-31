@@ -7,7 +7,7 @@
 <p align="center"><b>Смотри видео. Ничего лишнего.</b></p>
 
 <p align="center">
-  Локальный клиент для видео на Windows, Android и Arch Linux — без аккаунта, без API-ключа и квоты,
+  Локальный клиент для видео на Arch Linux и Android — без аккаунта, без API-ключа и квоты,
   с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.
 </p>
 
@@ -15,7 +15,6 @@
   <a href="https://kolokolbobo-ship-it.github.io/zentro/"><img src="https://img.shields.io/badge/🌐_Сайт-kolokolbobo--ship--it.github.io-8b7cff?style=for-the-badge" alt="Официальный сайт"></a>
   <a href="https://github.com/kolokolbobo-ship-it/zentro/releases/latest"><img src="https://img.shields.io/github/v/release/kolokolbobo-ship-it/zentro?style=for-the-badge&color=8b7cff" alt="Последняя версия"></a>
   <a href="https://github.com/kolokolbobo-ship-it/zentro/releases/latest"><img src="https://img.shields.io/github/downloads/kolokolbobo-ship-it/zentro/total?style=for-the-badge&color=8b7cff" alt="Загрузки"></a>
-  <img src="https://img.shields.io/badge/Windows-10%2F11_x64-3a3f52?style=for-the-badge" alt="Windows 10/11 x64">
   <img src="https://img.shields.io/badge/Android-10%2B-3a3f52?style=for-the-badge" alt="Android 10+">
   <img src="https://img.shields.io/badge/Arch_Linux-x64-3a3f52?style=for-the-badge" alt="Arch Linux x64">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-3a3f52?style=for-the-badge" alt="GPL-3.0"></a>
@@ -42,8 +41,10 @@
 
 # Zentro
 
-A quiet, local-first client for YouTube and PeerTube on **Windows 10/11 x64**, **Android 10+** and
-**Arch Linux x64** (and systems built on it, such as EndeavourOS).
+A quiet, local-first client for YouTube and PeerTube on **Arch Linux x64** (and systems built on it, such as
+EndeavourOS) and **Android 10+**. The last release for Windows is
+[1.5.0](https://github.com/kolokolbobo-ship-it/zentro/releases/tag/v1.5.0); the code still has a Windows runner, but 1.8.0 was not
+built or tested there.
 
 Zentro uses a custom **MediaKit/libmpv** player for playback. Metadata and
 search come from Zentro's own source engine, written in Rust: it asks YouTube
@@ -63,9 +64,9 @@ want them, stay on the device too.
 
 Прямые ссылки на последний релиз:
 
-- 🪟 **Windows:** [установщик `Zentro-*-windows-setup.exe`](https://github.com/kolokolbobo-ship-it/zentro/releases/latest) · [портативный ZIP](https://github.com/kolokolbobo-ship-it/zentro/releases/latest)
 - 📱 **Android:** [APK](https://github.com/kolokolbobo-ship-it/zentro/releases/latest)
 - 🐧 **Arch Linux:** [пакет `zentro-bin-*.pkg.tar.zst`](https://github.com/kolokolbobo-ship-it/zentro/releases/latest) (`sudo pacman -U`) · архив `Zentro-*-linux-x64.tar.gz`
+- 🪟 **Windows:** новых версий нет, последняя для неё [1.5.0](https://github.com/kolokolbobo-ship-it/zentro/releases/tag/v1.5.0)
 
 ## What the app does
 
@@ -114,7 +115,6 @@ There are no "open on YouTube" actions.
 
 No Google Cloud project or API key is needed.
 
-- **Windows:** run `zentro.exe` from the release folder.
 - **Android:** install `app-release.apk`. Android 10 (API 29) or newer.
 - **Arch Linux:** `sudo pacman -U zentro-bin-*.pkg.tar.zst`, or unpack the archive and run
   `zentro/zentro`; that needs `gtk3`, `mpv` and `gst-plugins-base-libs`.

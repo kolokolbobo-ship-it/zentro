@@ -57,11 +57,11 @@
   (function suggestPlatform() {
     var ua = navigator.userAgent || '';
     var isAndroid = /Android/i.test(ua);
-    var isWindows = /Windows/i.test(ua);
-    var name = isAndroid ? 'android' : isWindows ? 'windows' : null;
+    var isLinux = !isAndroid && /Linux/i.test(ua);
+    var name = isAndroid ? 'android' : isLinux ? 'linux' : null;
     if (name) $('card-' + name).classList.add('is-suggested');
-    // The button for this device leads; elsewhere Windows does.
-    var main = $('btn-hero-' + (name || 'windows'));
+    // The button for this device leads; elsewhere Arch Linux does.
+    var main = $('btn-hero-' + (name || 'linux'));
     main.classList.replace('btn-ghost', 'btn-primary');
     main.parentNode.prepend(main);
   })();
@@ -109,10 +109,26 @@
     if (chip && tag) { chip.hidden = false; chip.textContent = tag; }
   }
 
+  // pacman refuses an unsigned package from an address, but takes a local file.
+  function showInstallCommand(asset) {
+    var command = 'curl -LO ' + asset.browser_download_url + ' && sudo pacman -U ./' + asset.name;
+    var button = $('install-copy'), code = $('install-command');
+    code.textContent = command;
+    $('install-line').hidden = false;
+    button.addEventListener('click', function () {
+      function done() {
+        button.textContent = t('Скопировано');
+        setTimeout(function () { button.textContent = t('Скопировать'); }, 2000);
+      }
+      function select() { window.getSelection().selectAllChildren(code); }
+      if (navigator.clipboard) navigator.clipboard.writeText(command).then(done, select); else select();
+    });
+  }
+
   if (!configured) {
     setReleaseTexts(null, null);
-    showMissingNotes({ windows: false, android: false });
-    ['btn-windows-setup', 'btn-windows-portable', 'btn-android-apk'].forEach(function (id) {
+    showMissingNotes({ linux: false, android: false });
+    ['btn-linux-package', 'btn-linux-archive', 'btn-android-apk'].forEach(function (id) {
       wireButton(id, null, null);
     });
     return;
@@ -127,18 +143,19 @@
     })
     .then(function (release) {
       var assets = release.assets || [];
-      var setup = findAsset(assets, matchers.windowsSetup);
-      var portable = findAsset(assets, matchers.windowsPortable);
+      var pack = findAsset(assets, matchers.linuxPackage);
+      var archive = findAsset(assets, matchers.linuxArchive);
       var apk = findAsset(assets, matchers.android);
       // A tag may carry a name (zetti-3d-v1.1.0); visitors only need the number.
       var number = /v?\d+(\.\d+)+/.exec(release.tag_name);
       setReleaseTexts(number ? number[0] : release.tag_name, formatDate(release.published_at));
-      wireButton('btn-windows-setup', setup, t('Установщик (.exe)'));
-      wireButton('btn-windows-portable', portable, t('Портативная (.zip)'));
+      wireButton('btn-linux-package', pack, t('Пакет (.pkg.tar.zst)'));
+      wireButton('btn-linux-archive', archive, t('Архив (.tar.gz)'));
       wireButton('btn-android-apk', apk, t('Скачать APK'));
       wireButton('btn-hero-android', apk, t('Скачать для Android'));
-      wireButton('btn-hero-windows', setup, t('Скачать для Windows'));
-      showMissingNotes({ windows: !!(setup || portable), android: !!apk });
+      wireButton('btn-hero-linux', pack, t('Установить на Arch'));
+      if (pack) showInstallCommand(pack);
+      showMissingNotes({ linux: !!(pack || archive), android: !!apk });
     })
     .catch(function () {
       // Offline or over GitHub's hourly limit: the releases page still has the files.

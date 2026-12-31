@@ -30,7 +30,7 @@
 
 ## Какой файл выбрать
 
-- **Windows 10/11 x64:** `Zentro-1.8.0-windows-setup.exe` (установщик) или `Zentro-1.8.0-windows-portable.zip` (без установки).
+- **Windows:** этой версии для Windows нет, последняя для неё [1.5.0](https://github.com/kolokolbobo-ship-it/zentro/releases/tag/v1.5.0).
 - **Android 10 и новее:** `Zentro-1.8.0.apk`.
 - **Arch Linux, EndeavourOS:** `zentro-bin-1.8.0-1-x86_64.pkg.tar.zst`, установка командой `sudo pacman -U`. Без установки: `Zentro-1.8.0-linux-x64.tar.gz`.
 
@@ -67,3 +67,11 @@ All of it happens on your device: no account, no server, no tracking.
 ## Before you update
 
 Make a copy: Settings → Export backup. Your library moves to the new version by itself.
+
+## Which file to take
+
+- **Arch Linux, EndeavourOS:** `zentro-bin-1.8.0-1-x86_64.pkg.tar.zst`, install it with `sudo pacman -U`. Without installing: `Zentro-1.8.0-linux-x64.tar.gz`.
+- **Android 10 or newer:** `Zentro-1.8.0.apk`.
+- **Windows:** this version is not made for Windows; the last one is [1.5.0](https://github.com/kolokolbobo-ship-it/zentro/releases/tag/v1.5.0).
+
+The checksums are in `SHA256SUMS.txt`.

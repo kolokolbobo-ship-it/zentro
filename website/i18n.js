@@ -12,9 +12,9 @@
 
   var EN = {
     // Head
-    'Zentro — локальный клиент для видео на Windows и Android': 'Zentro: a local video client for Windows and Android',
+    'Zentro — локальный клиент для видео на Arch Linux и Android': 'Zentro: a local video client for Arch Linux and Android',
     'Zentro — быстрый локальный клиент для видео: без аккаунта, без ключа и квоты, с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.': 'Zentro is a fast local video client with no account, key or quota. It has offline downloads, a mini player and recommendations that stay on your device.',
-    'Локальный клиент для видео на Windows и Android. Без аккаунта, без ключа, без лишнего шума.': 'A local video client for Windows and Android. No account, no key, no noise.',
+    'Локальный клиент для видео на Arch Linux и Android. Без аккаунта, без ключа, без лишнего шума.': 'A local video client for Arch Linux and Android. No account, no key, no noise.',
     // Header
     'Перейти к загрузке': 'Skip to download',
     'Zentro — на главную': 'Zentro home page',
@@ -23,14 +23,14 @@
     'Звук Зетти': "Zetti's sound", 'Голос': 'Voice', 'Эффекты': 'Effects',
     // Hero
     'Смотри видео.': 'Just the video.', 'Ничего лишнего.': 'Nothing else.',
-    'Быстрый клиент для Windows и Android. Без аккаунта, API-ключа и телеметрии: история, лайки и рекомендации остаются на вашем устройстве.': 'A fast client for Windows and Android. No account, API key or telemetry: your history, likes and recommendations stay on your device.',
-    'Скачать для Windows': 'Download for Windows', 'Скачать для Android': 'Download for Android',
+    'Быстрый клиент для Arch Linux и Android. Без аккаунта, API-ключа и телеметрии: история, лайки и рекомендации остаются на вашем устройстве.': 'A fast client for Arch Linux and Android. No account, API key or telemetry: your history, likes and recommendations stay on your device.',
+    'Установить на Arch': 'Install on Arch', 'Скачать для Android': 'Download for Android',
     'Версия уточняется…': 'Checking the latest version…',
     'Последняя версия ': 'Latest version ',
     'Релиз ещё не опубликован на GitHub.': 'No release on GitHub yet.',
     'Не удалось узнать версию. Кнопки ведут на страницу релизов GitHub.': 'Could not check the version. The buttons open the GitHub releases page.',
     ' МБ': ' MB',
-    'Главная страница Zentro на Windows': 'The home page of Zentro on Windows',
+    'Главная страница Zentro на компьютере': 'The home page of Zentro on a computer',
     'Твой медиаплеер.': 'Your player.', 'Твои правила.': 'Your rules.',
     // The app in the pictures
     'Доброе утро.': 'Good morning.', 'Добрый день.': 'Good afternoon.', 'Добрый вечер.': 'Good evening.',
@@ -62,7 +62,7 @@
     'Готово, доступно без сети': 'Done, ready to watch offline',
     'Приостановить загрузку': 'Pause download', 'Продолжить загрузку': 'Resume download', 'Загрузка завершена': 'Download finished',
     'Видео не мешает делам': 'Video that stays out of the way',
-    'Сверните плеер в угол и листайте дальше. На Windows есть отдельное плавающее окно, на Android «картинка в картинке» и звук в фоне с управлением из уведомления.': 'Shrink the player into a corner and keep browsing. Windows has a separate floating window; Android has picture-in-picture and background audio controlled from a notification.',
+    'Сверните плеер в угол и листайте дальше. На Android есть «картинка в картинке» и звук в фоне с управлением из уведомления.': 'Shrink the player into a corner and keep browsing. Android has picture-in-picture and background audio controlled from a notification.',
     'Свернуть плеер': 'Shrink the player', 'Развернуть плеер': 'Expand the player',
     'Выберите, на каком языке слушать': 'Choose the language you listen in',
     'Если автор перевёл своё видео, нужная озвучка включается прямо в плеере. Или один раз в настройках, и дальше Zentro выберет её сам.': 'If the author dubbed a video, switch the voice-over right in the player. Or choose once in Settings, and Zentro picks it from then on.',
@@ -89,6 +89,15 @@
     ' мс': ' ms', '1431 мс': '1431 ms', '532 мс': '532 ms',
     'Сцена идёт в реальном времени. Числа измерены в приложении: время до первого кадра, медиана десяти видео в 1080p на одном компьютере с Windows. С подготовленным началом выходит 365 мс. У вас будет иначе: многое решает сеть.': 'The scene runs in real time. The numbers were measured in the app: time to the first frame, the median of ten 1080p videos on one Windows computer. With the start prepared it is 365 ms. Yours will differ: much depends on the network.',
     'Вот о чём я молчал!': 'This is what I kept quiet about!',
+    // New in this version
+    'Новое в 1.8.0': 'New in 1.8.0',
+    'Лента вертикальных видео до трёх минут, без счётчиков. Может напомнить о перерыве, а может быть выключена совсем.': 'A feed of upright videos of up to three minutes, with no counters. It can remind you to take a break, or be turned off completely.',
+    'В дорогу': 'For the road', 'Скажите, сколько вам ехать, и Zentro подберёт видео на это время с учётом вашей скорости.': 'Say how long you travel, and Zentro picks videos for that time, at the speed you watch.',
+    'Тоннель': 'Tunnel', 'Заранее скачивает следующие видео из очереди. Связь пропала, а очередь идёт дальше.': 'Downloads the next videos of the queue ahead. The connection goes, the queue goes on.',
+    'Поиск по фразе': 'Search by phrase', 'Введите слова, и видео откроется на той секунде, где их сказали. Нужны субтитры, подойдут и автоматические.': 'Type words, and the video opens at the second they were said. It needs subtitles; automatic ones are fine.',
+    'Очередь и коллекции': 'Queue and collections', 'Порядок меняется перетаскиванием, а коллекцию можно посмотреть или скачать целиком.': 'Drag to reorder, and play or download a whole collection at once.',
+    'Скорость и таймер сна': 'Speed and sleep timer', 'У каждого канала своя скорость. Таймер плавно убавит звук и поставит паузу.': 'Every channel keeps its own speed. The timer fades the sound and pauses.',
+    'Или вставьте в терминал:': 'Or paste into a terminal:', 'Скопировать': 'Copy', 'Скопировано': 'Copied',
     // Facts
     'Всё остаётся у вас': 'Everything stays with you',
     'Предыдущее видео': 'Previous video', 'Следующее видео': 'Next video',
@@ -104,8 +113,9 @@
     'Загружаем сведения о версии…': 'Loading version details…',
     'Версия ': 'Version ', ' от ': ', ', 'Файлы лежат в GitHub Releases.': 'The files are on GitHub Releases.',
     'GitHub Releases пока недоступны — сборка ещё не опубликована.': 'GitHub Releases cannot be reached, or there is no build yet.',
-    'Установщик или портативная версия.': 'Installer or portable version.',
-    'Установщик (.exe)': 'Installer (.exe)', 'Портативная (.zip)': 'Portable (.zip)',
+    'Пакет для pacman или архив без установки. Подходит и для EndeavourOS.': 'A pacman package, or an archive that needs no installation. Good for EndeavourOS too.',
+    'Пакет (.pkg.tar.zst)': 'Package (.pkg.tar.zst)', 'Архив (.tar.gz)': 'Archive (.tar.gz)',
+    'Для Windows новых версий нет.': 'There are no new versions for Windows.', 'Последняя для Windows: 1.5.0': 'The last one for Windows: 1.5.0',
     'Android 10 и новее': 'Android 10 or newer', 'APK для телефона или планшета.': 'APK for a phone or tablet.', 'Скачать APK': 'Download APK',
     'Сборка ещё не опубликована в Releases.': 'This build is not in Releases yet.',
     'Установить на телефон': 'Install on your phone', 'Наведите камеру на код, откроется эта страница.': 'Point your camera at the code to open this page.',

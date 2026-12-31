@@ -878,12 +878,15 @@ class _ActionButton extends StatelessWidget {
           children: <Widget>[
             Icon(icon, size: 16, color: c.textSecondary),
             const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-                color: c.textSecondary,
+            // A long label in large text goes on in a second line.
+            Flexible(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: c.textSecondary,
+                ),
               ),
             ),
           ],

@@ -348,6 +348,12 @@ button { font: inherit; color: inherit; }
 html:lang(en) .platform.is-suggested h3::after { content: 'your device'; }
 .platform-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
 .asset-note { grid-column: 2 / -1; }
+.install-line { grid-column: 2 / -1; min-width: 0; margin-top: 10px; }
+.install-line > div { display: flex; gap: 10px; align-items: center; margin-top: 8px; }
+.install-line code { flex: 1; min-width: 0; padding: 12px 16px; overflow-x: auto; border-radius: 12px; background: rgba(0, 0, 0, .45); font: 14px/1.5 ui-monospace, monospace; white-space: nowrap; }
+.install-line[hidden] { display: none; }
+.older { padding-top: 24px; border-top: 1.5px solid rgba(255, 255, 255, .35); font-size: 16px; font-weight: 500; }
+.older a { color: #fff; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
 .download-side { position: relative; align-self: end; }
 .perch-download { --size: clamp(210px, 20vw, 290px); left: 50%; margin-left: calc(var(--size) / -2); bottom: 100%; }
 .install-qr { padding: 22px; border-radius: 26px; background: #fff; color: #120a24; }
@@ -447,7 +453,8 @@ html:lang(en) .platform.is-suggested h3::after { content: 'your device'; }
   .facts dl > div { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
   .platform { grid-template-columns: minmax(0, 1fr); }
   .platform > svg { display: none; }
-  .platform-actions, .asset-note { grid-column: 1; }
+  .platform-actions, .asset-note, .install-line { grid-column: 1; }
+  .install-line > div { flex-direction: column; align-items: stretch; }
   .platform-actions .btn { flex: 1 1 100%; }
   .site-footer { display: grid; }
   .site-footer nav { margin: 0; }
