@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Zentro — локальный клиент для видео на Windows и Android</title>
+<title>Zentro — локальный клиент для видео на Arch Linux и Android</title>
 <meta name="description" content="Zentro — быстрый локальный клиент для видео: без аккаунта, без ключа и квоты, с оффлайн-загрузками, мини-плеером и рекомендациями только на вашем устройстве.">
 <meta name="theme-color" content="#000000">
 <meta property="og:title" content="Zentro">
-<meta property="og:description" content="Локальный клиент для видео на Windows и Android. Без аккаунта, без ключа, без лишнего шума.">
+<meta property="og:description" content="Локальный клиент для видео на Arch Linux и Android. Без аккаунта, без ключа, без лишнего шума.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://kolokolbobo-ship-it.github.io/zentro/assets/screens/home-en.webp">
 <link rel="icon" type="image/png" href="assets/appicon-256.png">
 <link rel="preload" href="assets/fonts/WixMadeforDisplay.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=6">
+<link rel="stylesheet" href="styles.css?v=7">
 <script>document.documentElement.dataset.zettiSeason = (function(){var m=new Date().getMonth()+1; return (m>=3&&m<=8)?'cap':'beanie';})();</script>
 <link rel="alternate" hreflang="en" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=en">
 <link rel="alternate" hreflang="ru" href="https://kolokolbobo-ship-it.github.io/zentro/?lang=ru">
-<script src="i18n.js?v=6"></script>
-<script src="config.js"></script>
+<script src="i18n.js?v=7"></script>
+<script src="config.js?v=7"></script>
 </head>
 <body>
 <a class="skip-link" href="#download">Перейти к загрузке</a>
@@ -53,10 +53,10 @@
   <section class="hero">
     <div class="hero-copy">
       <h1>Смотри видео.<br>Ничего лишнего.</h1>
-      <p class="lead">Быстрый клиент для Windows и Android. Без аккаунта, API-ключа и телеметрии: история, лайки и рекомендации остаются на вашем устройстве.</p>
+      <p class="lead">Быстрый клиент для Arch Linux и Android. Без аккаунта, API-ключа и телеметрии: история, лайки и рекомендации остаются на вашем устройстве.</p>
       <div class="hero-actions">
-        <a class="btn btn-ghost" id="btn-hero-windows" href="#download" data-asset="windowsSetup">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg><span class="btn-label">Скачать для Windows</span>
+        <a class="btn btn-ghost" id="btn-hero-linux" href="#download" data-asset="linuxPackage">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 01-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 01-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74zM22.898 21.36v-.623h-.234v-.084h.562v.084h-.234v.623h.331v-.707h.142l.167.5.034.107a2.26 2.26 0 01.038-.114l.17-.493H24v.707h-.091v-.593l-.206.593h-.084l-.205-.602v.602h-.091"/></svg><span class="btn-label">Установить на Arch</span>
         </a>
         <a class="btn btn-ghost" id="btn-hero-android" href="#download" data-asset="android">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 7.6 5.6 4.8a.6.6 0 0 1 1-.6l1.7 2.9a9.3 9.3 0 0 1 7.4 0l1.7-2.9a.6.6 0 0 1 1 .6l-1.6 2.8A8.6 8.6 0 0 1 21 14.6H3a8.6 8.6 0 0 1 4.2-7ZM8 11.9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Zm8 0a1 1 0 1 0 0-2 1 1 0 0 0 0 2ZM3 16h18v2.6a1.4 1.4 0 0 1-1.4 1.4H4.4A1.4 1.4 0 0 1 3 18.6Z"/></svg><span class="btn-label">Скачать для Android</span>
@@ -70,7 +70,7 @@
       <div class="devices"><div class="rig" id="rig">
         <div class="window solid">
           <div class="window-bar" aria-hidden="true"><img src="assets/logo-symbol.png" alt="" width="14" height="14"><span>Zentro</span><i></i><i></i><i></i></div>
-          <img class="window-shot" id="window-shot" alt="Главная страница Zentro на Windows" width="1424" height="881" decoding="async">
+          <img class="window-shot" id="window-shot" alt="Главная страница Zentro на компьютере" width="1424" height="881" decoding="async">
           <script>document.getElementById('window-shot').src = 'assets/screens/home-' + window.zentroLang + '.webp';</script>
         </div>
 
@@ -234,7 +234,7 @@
     <div class="feature">
       <div class="feature-text">
         <h3>Видео не мешает делам</h3>
-        <p>Сверните плеер в угол и листайте дальше. На Windows есть отдельное плавающее окно, на Android «картинка в картинке» и звук в фоне с управлением из уведомления.</p>
+        <p>Сверните плеер в угол и листайте дальше. На Android есть «картинка в картинке» и звук в фоне с управлением из уведомления.</p>
         <button type="button" class="btn btn-ghost" id="mini-toggle" aria-pressed="false">Свернуть плеер</button>
       </div>
       <div class="panel player" id="player" aria-hidden="true">
@@ -284,6 +284,18 @@
     </div>
   </section>
 
+  <section class="facts news" aria-labelledby="news-title">
+    <div class="facts-side"><h2 id="news-title">Новое в&nbsp;1.8.0</h2></div>
+    <dl>
+      <div><dt>Zentro Vertical</dt><dd>Лента вертикальных видео до трёх минут, без счётчиков. Может напомнить о перерыве, а может быть выключена совсем.</dd></div>
+      <div><dt>В дорогу</dt><dd>Скажите, сколько вам ехать, и Zentro подберёт видео на это время с учётом вашей скорости.</dd></div>
+      <div><dt>Тоннель</dt><dd>Заранее скачивает следующие видео из очереди. Связь пропала, а очередь идёт дальше.</dd></div>
+      <div><dt>Поиск по фразе</dt><dd>Введите слова, и видео откроется на той секунде, где их сказали. Нужны субтитры, подойдут и автоматические.</dd></div>
+      <div><dt>Очередь и коллекции</dt><dd>Порядок меняется перетаскиванием, а коллекцию можно посмотреть или скачать целиком.</dd></div>
+      <div><dt>Скорость и таймер сна</dt><dd>У каждого канала своя скорость. Таймер плавно убавит звук и поставит паузу.</dd></div>
+    </dl>
+  </section>
+
   <section class="facts" aria-labelledby="facts-title">
     <div class="facts-side">
       <h2 id="facts-title">Всё остаётся у&nbsp;вас</h2>
@@ -312,14 +324,18 @@
       <h2>Скачать Zentro</h2>
       <p class="section-sub" id="download-version">Загружаем сведения о версии…</p>
 
-      <article class="platform" id="card-windows">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5 10.5 4.4v7.1H3zM12 4.2 21 3v8.5h-9zM3 12.7h7.5v7.1L3 18.7zM12 12.7h9V21l-9-1.2z"/></svg>
-        <div><h3>Windows 10/11 x64</h3><p data-meta="windows">Установщик или портативная версия.</p></div>
+      <article class="platform" id="card-linux">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11.39.605C10.376 3.092 9.764 4.72 8.635 7.132c.693.734 1.543 1.589 2.923 2.554-1.484-.61-2.496-1.224-3.252-1.86C6.86 10.842 4.596 15.138 0 23.395c3.612-2.085 6.412-3.37 9.021-3.862a6.61 6.61 0 01-.171-1.547l.003-.115c.058-2.315 1.261-4.095 2.687-3.973 1.426.12 2.534 2.096 2.478 4.409a6.52 6.52 0 01-.146 1.243c2.58.505 5.352 1.787 8.914 3.844-.702-1.293-1.33-2.459-1.929-3.57-.943-.73-1.926-1.682-3.933-2.713 1.38.359 2.367.772 3.137 1.234-6.09-11.334-6.582-12.84-8.67-17.74zM22.898 21.36v-.623h-.234v-.084h.562v.084h-.234v.623h.331v-.707h.142l.167.5.034.107a2.26 2.26 0 01.038-.114l.17-.493H24v.707h-.091v-.593l-.206.593h-.084l-.205-.602v.602h-.091"/></svg>
+        <div><h3>Arch Linux</h3><p data-meta="linux">Пакет для pacman или архив без установки. Подходит и для EndeavourOS.</p></div>
         <div class="platform-actions">
-          <a class="btn btn-dark" id="btn-windows-setup" href="#" data-asset="windowsSetup"><span class="btn-label">Установщик (.exe)</span></a>
-          <a class="btn btn-line" id="btn-windows-portable" href="#" data-asset="windowsPortable"><span class="btn-label">Портативная (.zip)</span></a>
+          <a class="btn btn-dark" id="btn-linux-package" href="#" data-asset="linuxPackage"><span class="btn-label">Пакет (.pkg.tar.zst)</span></a>
+          <a class="btn btn-line" id="btn-linux-archive" href="#" data-asset="linuxArchive"><span class="btn-label">Архив (.tar.gz)</span></a>
         </div>
-        <p class="asset-note" data-note="windows" hidden>Сборка ещё не опубликована в Releases.</p>
+        <div class="install-line" id="install-line" hidden>
+          <p>Или вставьте в терминал:</p>
+          <div><code id="install-command"></code><button type="button" class="btn btn-line" id="install-copy">Скопировать</button></div>
+        </div>
+        <p class="asset-note" data-note="linux" hidden>Сборка ещё не опубликована в Releases.</p>
       </article>
 
       <article class="platform" id="card-android">
@@ -330,6 +346,7 @@
         </div>
         <p class="asset-note" data-note="android" hidden>Сборка ещё не опубликована в Releases.</p>
       </article>
+      <p class="older">Для Windows новых версий нет. <a href="https://github.com/kolokolbobo-ship-it/zentro/releases/tag/v1.5.0" target="_blank" rel="noopener">Последняя для Windows: 1.5.0</a></p>
     </div>
 
     <div class="download-side" data-zetti-area>
@@ -353,7 +370,7 @@
 </footer>
 
 <script>applyLanguage();</script>
-<script src="app.js?v=6" defer></script>
-<script src="zetti-site.js?v=6" type="module"></script>
+<script src="app.js?v=7" defer></script>
+<script src="zetti-site.js?v=7" type="module"></script>
 </body>
 </html>

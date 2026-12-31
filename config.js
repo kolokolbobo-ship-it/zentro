@@ -10,7 +10,7 @@ window.ZENTRO_SITE = {
   // Asset matchers inside the latest release.
   assets: {
     android: /\.apk$/i,
-    windowsSetup: /windows-setup\.exe$/i,
-    windowsPortable: /windows-portable\.zip$/i,
+    linuxPackage: /\.pkg\.tar\.zst$/i,
+    linuxArchive: /linux-x64\.tar\.gz$/i,
   },
 };
